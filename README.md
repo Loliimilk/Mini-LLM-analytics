@@ -9,7 +9,7 @@ plan and calculates the result locally.
 pending and cancelled deals would overstate paid sales by **$14,580**.
 All amounts in the demo are synthetic US dollar values.
 
-[One-minute video (MP4)](docs/media/sales-walkthrough.mp4) · [Guided demo](docs/walkthrough.md) · [Evaluation report](evals/reports/extension-2026-12-24/README.md) · [Python checks](https://github.com/Loliimilk/Mini-LLM-analytics/actions/workflows/ci.yml)
+[Watch a live query (1 min, MP4)](docs/media/sales-walkthrough.mp4) · [Guided demo](docs/walkthrough.md) · [Evaluation report](evals/reports/extension-2026-12-24/README.md) · [Python checks](https://github.com/Loliimilk/Mini-LLM-analytics/actions/workflows/ci.yml)
 
 ![Offline demo showing average paid deal amounts across five categories and 86 matching rows](docs/media/paid-by-category.png)
 

@@ -1,21 +1,30 @@
-# Which deals should count?
+# Can you verify the model's answer?
 
 [Watch the 60-second walkthrough](media/sales-walkthrough.mp4) · [Run the app](guide.md#run-locally) · [Read the model report](../evals/reports/extension-2026-12-24/README.md)
 
-The video uses screenshots from the app and English captions. The first six
-scenes use the bundled sample and make no model calls. The last two show results
-from an earlier evaluation on separate archived data. You can follow the same steps below.
+The screen recording follows one calculation from manual filters to a live
+question for local Qwen3.5 4B. Watch for **$1,002.93** in both views.
+The model took about 42 seconds to respond in this session. The video shortens
+that wait to about three seconds. The question and result are shown as recorded.
 
 ## Follow the calculation
 
 | Time | Action | What to look for |
 | --- | --- | --- |
-| 0:00 | Open **Explore** with the sample. | All 100 deals add up to $84,099. Some are still pending or cancelled. |
-| 0:06 | Choose **Demo** and select **How much did we sell?** | The preset asks which deals to include. |
-| 0:13 | Select **Paid only**. | The 86 matching rows add up to $69,519. |
-| 0:20 | Open **Calculation details**. | The operation is `sum`, status is `Paid` and category is unrestricted. |
-| 0:28 | Close the details and select **What is the average paid amount by category?** | Electronics shows $1,002.93 per deal. |
-| 0:35 | Select **What was our net profit after taxes?** | The app explains that costs and taxes are missing. |
+| 0:00 | Start in **Explore** and choose **Paid**. | The total falls from $84,099 for 100 deals to $69,519 for 86 paid deals. |
+| 0:06 | Choose **Electronics** under **Category**. | 27 paid deals add up to $27,079. |
+| 0:11 | Set **Measure** to **Average deal amount**. | The average is $1,002.93. |
+| 0:17 | Switch to [Ask AI](guide.md#ask-a-question-with-ai). | Each question starts fresh. Specify the payment status again. |
+| 0:20 | Type **What is the average paid deal amount by category?** and click **Ask**. | The model chooses the operation, filter and grouping. |
+| 0:31 | Hover over the Electronics bar. | Its average matches the manual result. |
+| 0:39 | Open **Calculation details**. | Check `average`, `Paid` and `group_by: category`. The category filter is null so all five groups are included. |
+| 0:51 | Inspect **Matching rows**. | The grouped calculation uses all 86 paid deals. |
+
+## Try the same chart offline
+
+Without a model, choose **Demo** and select **What is the average paid amount
+by category?** This uses a preset plan. To explore why payment status matters,
+select **How much did we sell?** and try both answers.
 
 ![The demo asks the user to choose Paid only or All deals](media/clarification.png)
 
@@ -52,11 +61,11 @@ deals worth $2,045. Remove the upload to restore the sample.
 
 ## Inspect a real model failure
 
-**0:41** · In the [recorded run](../evals/reports/extension-2026-12-24/summary.json),
+In a separate [archived evaluation](../evals/reports/extension-2026-12-24/summary.json),
 Qwen3.5 4B passed 18 of 20 questions. All eight grouped results matched. Two
 questions that called for a non-numeric answer failed.
 
-**0:49** · Open [case 39](../evals/reports/extension-2026-12-24/README.md#what-went-wrong).
+Open [case 39](../evals/reports/extension-2026-12-24/README.md#what-went-wrong).
 The question asked about Books. The model selected Clothing. You can replay
 the saved decision on the original sample to see why a valid plan can produce
 a misleading count.
