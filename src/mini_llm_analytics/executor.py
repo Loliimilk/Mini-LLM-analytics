@@ -5,20 +5,20 @@ from decimal import ROUND_HALF_UP, Decimal
 import pandas as pd
 from pydantic import ValidationError
 
+from mini_llm_analytics.sales import AMOUNT_UNITS, amount_column
 from mini_llm_analytics.schemas import Amount, Filters, Operation, QueryPlan, QueryResult
 
 
-def _aggregate(rows: pd.DataFrame, operation: Operation) -> Amount:
+def _aggregate(amounts: pd.Series, operation: Operation) -> Amount:
     if operation == "count":
-        return len(rows)
-    amounts = rows["amount_rub"]
+        return len(amounts)
     if operation == "min":
         return int(amounts.min())
     if operation == "max":
         return int(amounts.max())
     total = int(amounts.sum())
     if operation == "average":
-        mean = Decimal(total) / len(rows)
+        mean = Decimal(total) / len(amounts)
         return str(mean.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
     return total
 
@@ -63,12 +63,13 @@ def execute_with_rows(
         result = QueryResult(status="no_matching_rows", plan=plan, total_rows=total, matched_rows=0)
         return result, selected
 
+    column = amount_column(selected)
     value = groups = None
     if plan.group_by is None:
-        value = _aggregate(selected, plan.operation)
+        value = _aggregate(selected[column], plan.operation)
     else:
         groups = {
-            label: _aggregate(rows, plan.operation)
+            label: _aggregate(rows[column], plan.operation)
             for label, rows in selected.groupby(plan.group_by, observed=True)
         }
     result = QueryResult(
@@ -78,6 +79,6 @@ def execute_with_rows(
         matched_rows=len(selected),
         value=value,
         groups=groups,
-        unit="deals" if plan.operation == "count" else "RUB",
+        unit="deals" if plan.operation == "count" else AMOUNT_UNITS[column],
     )
     return result, selected

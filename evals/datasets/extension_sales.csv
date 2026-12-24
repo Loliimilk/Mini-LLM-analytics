@@ -1,12 +1,12 @@
-category,status,amount_rub
+category,status,amount_usd
 Sports,Paid,0
-Furniture,Paid,700
-Electronics,Paid,300
-Clothing,Pending,30
-Electronics,Cancelled,150
-Sports,Paid,101
-Sports,Pending,600
-Electronics,Paid,500
-Furniture,Pending,90
-Home appliances,Cancelled,1200
-Sports,Paid,103
+Furniture,Paid,899
+Electronics,Paid,349
+Clothing,Pending,45
+Electronics,Cancelled,199
+Sports,Paid,89
+Sports,Pending,279
+Electronics,Paid,599
+Furniture,Pending,549
+Home appliances,Cancelled,799
+Sports,Paid,109

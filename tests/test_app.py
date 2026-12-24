@@ -16,12 +16,12 @@ def test_local_preview_without_agent(monkeypatch):
 
     app = AppTest.from_file(str(ENTRY_POINT), default_timeout=15).run()
     assert not app.exception
-    assert [metric.value for metric in app.metric] == ["100 of 100", "9,538,000 RUB"]
+    assert [metric.value for metric in app.metric] == ["100 of 100", "$84,099"]
     assert len(app.dataframe[0].value) == 100
 
     app.radio[0].set_value("Paid").run()
     assert not app.exception
-    assert [metric.value for metric in app.metric] == ["86 of 100", "8,129,000 RUB"]
+    assert [metric.value for metric in app.metric] == ["86 of 100", "$69,519"]
     visible = app.dataframe[0].value
     assert len(visible) == 86
     assert set(visible["status"]) == {"Paid"}
@@ -58,7 +58,7 @@ def test_replace_invalid_and_clear_upload_without_stale_results():
 
     app.file_uploader[0].clear().run()
     assert not app.error and not app.exception
-    assert app.metric[1].value == "9,538,000 RUB"
+    assert app.metric[1].value == "$84,099"
 
 
 def test_legacy_excel_displays_formula_warning():
@@ -70,14 +70,24 @@ def test_legacy_excel_displays_formula_warning():
     assert app.metric[1].value == "145 RUB"
 
 
+def test_currency_follows_replacement_even_with_the_same_filename():
+    app = AppTest.from_file(str(ENTRY_POINT), default_timeout=30).run()
+    upload = b"category,status,amount_usd\nSports,Paid,50"
+    for column, expected in [(b"amount_rub", "50 RUB"), (b"amount_usd", "$50")]:
+        data = upload.replace(b"amount_usd", column)
+        app.file_uploader[0].set_value(("sales.csv", data, "text/csv")).run()
+        assert not app.exception and app.metric[1].value == expected
+        assert column.decode() in app.dataframe[0].value
+
+
 def test_category_and_status_match_visible_rows_and_reset_on_upload():
     app = AppTest.from_file(str(ENTRY_POINT), default_timeout=15).run()
     app.radio[0].set_value("Paid").run()
     app.selectbox[0].set_value("Electronics").run()
     assert not app.exception
-    assert [metric.value for metric in app.metric] == ["27 of 100", "3,111,000 RUB"]
+    assert [metric.value for metric in app.metric] == ["27 of 100", "$27,079"]
     rows = app.dataframe[0].value
-    assert len(rows) == 27 and rows["amount_rub"].sum() == 3_111_000
+    assert len(rows) == 27 and rows["amount_usd"].sum() == 27_079
     assert set(rows["category"]) == {"Electronics"}
     assert set(rows["status"]) == {"Paid"}
     assert app.json
@@ -156,14 +166,14 @@ def test_offline_demo_recalculates_without_credentials_or_model(monkeypatch, tmp
     app.segmented_control[0].set_value("Demo").run()
     assert not app.exception
     assert any("Offline demo" in c.value for c in app.caption)
-    assert app.metric[0].value == "8,129,000 RUB"
+    assert app.metric[0].value == "$69,519"
     assert len(app.dataframe[0].value) == 86
     app.selectbox[0].set_value("How much did we sell?").run()
     app.button[1].click().run()
-    assert app.metric[0].value == "9,538,000 RUB"
+    assert app.metric[0].value == "$84,099"
     app.selectbox[0].set_value("How much did we sell?").run()
     app.button[0].click().run()
-    assert app.metric[0].value == "8,129,000 RUB"
+    assert app.metric[0].value == "$69,519"
     app.selectbox[0].set_value("How many electronics deals were paid?").run()
     assert app.metric[0].value == "27 deals"
     assert set(app.dataframe[0].value["category"]) == {"Electronics"}
@@ -223,12 +233,12 @@ def test_explore_chart_uses_filtered_rows_and_clears_on_replacement():
     app = AppTest.from_file(str(ENTRY_POINT), default_timeout=30).run()
     app.radio[0].set_value("Paid").run()
     app.selectbox(key="operation").set_value("average").run()
-    assert app.metric[1].value == "94,523.26 RUB"
+    assert app.metric[1].value == "$808.36"
     app.selectbox(key="group_by").set_value("Category").run()
     assert not app.exception and not app.metric
     assert len(app.get("vega_lite_chart")) == 1
-    amounts = app.table[0].value.set_index("Category")["Amount (RUB)"].to_dict()
-    assert amounts["Electronics"] == "115,222.22"
+    amounts = app.table[0].value.set_index("Category")["Amount (USD)"].to_dict()
+    assert amounts["Electronics"] == "1,002.93"
     assert len(amounts) == 5 and len(app.dataframe[0].value) == 86
     app.radio[0].set_value("Cancelled").run()
     app.selectbox(key="deal_category").set_value("Sports").run()

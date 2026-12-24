@@ -6,11 +6,12 @@ import pandas as pd
 
 from mini_llm_analytics.loader import DataError, read_table
 
-_COLUMNS = {
+_ALIASES = {
     "category": "категория",
     "status": "статус",
     "amount_rub": "сумма_сделки_руб",
 }
+AMOUNT_UNITS = {"amount_usd": "USD", "amount_rub": "RUB"}
 STATUSES = {"Paid": "Оплачено", "Pending": "В обработке", "Cancelled": "Отменено"}
 CATEGORIES = {
     "Clothing": "Одежда",
@@ -29,14 +30,22 @@ def _label(value: object, labels: dict[str, str], field: str, row: int) -> str:
     raise DataError(f"Row {row}: invalid {field}. Choose from {', '.join(labels)}.")
 
 
-def _amount(value: object, row: int) -> int:
+def amount_column(sales: pd.DataFrame) -> str:
+    """Derive the unit from exactly one recognized header, never from a model."""
+    columns = [name for name in AMOUNT_UNITS if name in sales.columns]
+    if len(columns) != 1:
+        raise DataError("Use exactly one amount column: amount_usd or amount_rub.")
+    return columns[0]
+
+
+def _amount(value: object, row: int, column: str) -> int:
     # XLS reports numeric cells as floats, including integer amounts.
     if isinstance(value, float) and value.is_integer():
         value = int(value)
     text = str(value).strip()
     if not re.fullmatch(r"[0-9]{1,15}", text):
         raise DataError(
-            f"Row {row}: amount_rub must be whole, non-negative rubles "
+            f"Row {row}: {column} must be a non-negative whole number "
             "(up to 15 digits, no separators)."
         )
     return int(text)
@@ -45,23 +54,25 @@ def _amount(value: object, row: int) -> int:
 def load_sales(data: bytes, filename: str) -> pd.DataFrame:
     """Reject the entire input on any invalid row. Never drop a filterable field."""
     table = read_table(data, filename)
-    aliases = {alias: key for key, alias in _COLUMNS.items()}
+    aliases = {alias: key for key, alias in _ALIASES.items()}
     table.columns = [aliases.get(name.casefold(), name.casefold()) for name in table.columns]
     if not table.columns.is_unique:
         raise DataError("Duplicate sales columns. Use only one name for each field.")
-    missing = [key for key in _COLUMNS if key not in table.columns]
+    column = amount_column(table)
+    columns = ["category", "status", column]
+    missing = [key for key in columns if key not in table.columns]
     if missing:
         raise DataError(f"Missing required columns: {', '.join(missing)}.")
 
     records = []
     total = 0
-    rows = table[list(_COLUMNS)].itertuples(index=False, name=None)
+    rows = table[columns].itertuples(index=False, name=None)
     for number, (category, status, amount) in enumerate(rows, start=2):
         category = _label(category, CATEGORIES, "category", number)
         status = _label(status, STATUSES, "status", number)
-        amount = _amount(amount, number)
+        amount = _amount(amount, number, column)
         total += amount
         if total > 2**63 - 1:
             raise DataError("The total exceeds the supported integer range. Split the file.")
         records.append((category, status, amount))
-    return pd.DataFrame(records, columns=list(_COLUMNS))
+    return pd.DataFrame(records, columns=columns)

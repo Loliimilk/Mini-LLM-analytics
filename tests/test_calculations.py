@@ -14,7 +14,7 @@ from mini_llm_analytics.schemas import Category, DealStatus, Dimension, Operatio
 
 
 def _reference(rows, operation):
-    amounts = [int(row["amount_rub"]) for row in rows]
+    amounts = [int(row["amount_usd"]) for row in rows]
     if operation == "average":
         mean = Decimal(sum(amounts)) / len(amounts)
         return str(mean.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
@@ -52,7 +52,7 @@ def test_all_plans_against_csv_records(source):
             continue
 
         assert result.status == "success", plan
-        assert result.unit == ("deals" if operation == "count" else "RUB"), plan
+        assert result.unit == ("deals" if operation == "count" else "USD"), plan
         if dimension is None:
             assert result.groups is None, plan
             assert result.value == _reference(rows, operation), plan

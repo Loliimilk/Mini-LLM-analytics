@@ -9,7 +9,7 @@ from mini_llm_analytics.config import load_settings
 from mini_llm_analytics.demo import ALL_TOTAL, EXAMPLES, PAID_TOTAL
 from mini_llm_analytics.executor import execute_with_rows, select_deals
 from mini_llm_analytics.loader import MAX_COLUMNS, MAX_FILE_MIB, MAX_ROWS, DataError
-from mini_llm_analytics.sales import CATEGORIES, STATUSES, load_sales
+from mini_llm_analytics.sales import AMOUNT_UNITS, CATEGORIES, STATUSES, amount_column, load_sales
 from mini_llm_analytics.sample import load_sample, sample_bytes
 from mini_llm_analytics.schemas import QueryResult
 
@@ -32,7 +32,7 @@ LABELS = {
     "max": "Maximum deal amount",
 }
 EXPLANATIONS = {
-    "sum": "Python adds the amount in whole rubles for each matching deal.",
+    "sum": "Python adds the amounts of matching deals in the file's currency.",
     "count": "Python counts each matching row as one deal.",
     "average": "Python divides the sum by the deal count and rounds half up to two decimals.",
     "min": "Python selects the smallest matching amount, including zero.",
@@ -70,12 +70,13 @@ def _source() -> pd.DataFrame | None:
             label_visibility="collapsed",
         )
         with st.expander("File requirements"):
-            st.write("Include category, status and amount_rub.")
+            st.write("Include category, status and amount_usd for US dollars.")
+            st.write("Legacy files can use amount_rub instead. Use one currency per file.")
             st.write(f"Use up to {MAX_ROWS:,} deals and {MAX_COLUMNS} columns.")
             st.write("Use UTF-8 CSV or a single Excel sheet. Paste values only.")
             st.write(f"Categories: {', '.join(CATEGORIES)}.")
             st.write(f"Statuses: {', '.join(STATUSES)}.")
-            st.write("Amounts must be non-negative whole rubles. Use digits only.")
+            st.write("Use non-negative whole amounts. Use digits only.")
         st.download_button(
             "Download sample CSV",
             data=sample_bytes(),
@@ -98,14 +99,23 @@ def _source() -> pd.DataFrame | None:
     categories = sales["category"].nunique()
     st.caption(
         f"{source} · {len(sales):,} {'deal' if len(sales) == 1 else 'deals'} · "
-        f"{categories} {'category' if categories == 1 else 'categories'}"
+        f"{categories} {'category' if categories == 1 else 'categories'} · "
+        f"{AMOUNT_UNITS[amount_column(sales)]}"
     )
     return sales
 
 
+def _metric_value(result: QueryResult) -> str:
+    number = f"{Decimal(result.value):,}"
+    if result.unit == "USD":
+        return f"${number}"
+    unit = "deal" if result.unit == "deals" and result.value == 1 else result.unit
+    return f"{number} {unit}"
+
+
 def _show_groups(result: QueryResult, label: str) -> None:
     dimension = result.plan.group_by.capitalize()
-    measure = "Deals" if result.unit == "deals" else "Amount (RUB)"
+    measure = "Deals" if result.unit == "deals" else f"Amount ({result.unit})"
     st.subheader(f"{label} by {dimension.lower()}")
     chart, table = st.columns([3, 2])
     groups = sorted(result.groups.items(), key=lambda pair: Decimal(pair[1]), reverse=True)
@@ -159,10 +169,9 @@ def _show_result(
     elif manual and result.plan.operation != "count":
         count, amount = st.columns(2)
         count.metric("Matching deals", f"{result.matched_rows:,} of {result.total_rows:,}")
-        amount.metric(label, f"{Decimal(result.value):,} RUB")
+        amount.metric(label, _metric_value(result))
     else:
-        unit = "deal" if result.unit == "deals" and result.value == 1 else result.unit
-        st.metric(label, f"{Decimal(result.value):,} {unit}")
+        st.metric(label, _metric_value(result))
     if not manual or result.groups or result.plan.operation == "count":
         st.caption(
             f"{result.matched_rows:,} of {result.total_rows:,} deals · "
@@ -177,13 +186,16 @@ def _show_result(
         st.write(EXPLANATIONS[result.plan.operation])
         st.json(result.model_dump())
     st.subheader("Matching rows")
+    column = amount_column(selected)
     st.dataframe(
         selected,
         hide_index=True,
         column_config={
             "category": "Category",
             "status": "Status",
-            "amount_rub": st.column_config.NumberColumn("Amount (RUB)", format="localized"),
+            column: st.column_config.NumberColumn(
+                f"Amount ({AMOUNT_UNITS[column]})", format="localized"
+            ),
         },
     )
 

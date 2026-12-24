@@ -1,101 +1,101 @@
-category,status,amount_rub
-Electronics,Paid,103078
-Sports,Paid,17359
-Home appliances,Paid,63198
-Electronics,Paid,62811
-Electronics,Paid,140872
-Home appliances,Cancelled,54000
-Electronics,Paid,119920
-Home appliances,Paid,56585
-Electronics,Pending,105326
-Electronics,Paid,83455
-Furniture,Paid,106245
-Home appliances,Paid,46370
-Electronics,Paid,124592
-Furniture,Paid,126500
-Furniture,Paid,146527
-Sports,Paid,52074
-Sports,Paid,30170
-Electronics,Paid,85371
-Electronics,Paid,129549
-Home appliances,Paid,53897
-Electronics,Pending,120648
-Electronics,Paid,183123
-Sports,Paid,17905
-Furniture,Pending,148562
-Home appliances,Paid,71143
-Furniture,Paid,175026
-Electronics,Paid,119675
-Furniture,Paid,120047
-Furniture,Pending,177086
-Electronics,Paid,64852
-Electronics,Paid,120779
-Home appliances,Paid,79026
-Furniture,Paid,198132
-Furniture,Paid,161646
-Home appliances,Paid,85649
-Electronics,Paid,137370
-Clothing,Paid,18181
-Clothing,Paid,15158
-Electronics,Cancelled,83003
-Electronics,Paid,56746
-Sports,Paid,26189
-Furniture,Paid,135298
-Home appliances,Paid,60678
-Electronics,Paid,149922
-Clothing,Paid,31323
-Furniture,Paid,114275
-Electronics,Pending,71525
-Electronics,Paid,147511
-Electronics,Paid,153647
-Electronics,Paid,96402
-Furniture,Paid,158942
-Furniture,Paid,84359
-Clothing,Paid,19151
-Furniture,Paid,147438
-Furniture,Paid,136573
-Home appliances,Paid,57678
-Home appliances,Pending,58917
-Furniture,Paid,156866
-Clothing,Paid,8849
-Home appliances,Paid,38667
-Electronics,Paid,125320
-Sports,Paid,48907
-Furniture,Paid,145399
-Home appliances,Paid,46552
-Home appliances,Paid,63594
-Furniture,Paid,220156
-Sports,Paid,32841
-Home appliances,Paid,110582
-Electronics,Paid,85845
-Sports,Paid,52340
-Clothing,Pending,23000
-Electronics,Paid,142003
-Electronics,Paid,73006
-Electronics,Paid,109172
-Sports,Paid,21098
-Home appliances,Paid,77603
-Furniture,Pending,87843
-Sports,Paid,22377
-Electronics,Paid,123225
-Home appliances,Paid,68614
-Electronics,Paid,96510
-Home appliances,Paid,35529
-Home appliances,Paid,82589
-Electronics,Paid,109123
-Furniture,Paid,95368
-Furniture,Paid,163540
-Furniture,Paid,200365
-Furniture,Paid,209959
-Electronics,Cancelled,134997
-Home appliances,Pending,42083
-Furniture,Paid,77487
-Home appliances,Paid,49763
-Clothing,Paid,32948
-Electronics,Paid,167121
-Electronics,Pending,131501
-Clothing,Paid,28390
-Furniture,Pending,170509
-Home appliances,Paid,92283
-Furniture,Paid,181852
-Sports,Paid,40740
+category,status,amount_usd
+Electronics,Paid,409
+Sports,Paid,429
+Home appliances,Paid,240
+Electronics,Paid,365
+Electronics,Paid,805
+Home appliances,Cancelled,415
+Electronics,Paid,1085
+Home appliances,Paid,195
+Electronics,Pending,1049
+Electronics,Paid,605
+Furniture,Paid,720
+Home appliances,Paid,1069
+Electronics,Paid,1235
+Furniture,Paid,505
+Furniture,Paid,909
+Sports,Paid,439
+Sports,Paid,285
+Electronics,Paid,1010
+Electronics,Paid,1580
+Home appliances,Paid,449
+Electronics,Pending,535
+Electronics,Paid,1239
+Sports,Paid,85
+Furniture,Pending,2289
+Home appliances,Paid,385
+Furniture,Paid,1179
+Electronics,Paid,1390
+Furniture,Paid,2299
+Furniture,Pending,535
+Electronics,Paid,699
+Electronics,Paid,1830
+Home appliances,Paid,405
+Furniture,Paid,955
+Furniture,Paid,2250
+Home appliances,Paid,1110
+Electronics,Paid,1439
+Clothing,Paid,100
+Clothing,Paid,129
+Electronics,Cancelled,1749
+Electronics,Paid,825
+Sports,Paid,425
+Furniture,Paid,749
+Home appliances,Paid,1109
+Electronics,Paid,1869
+Clothing,Paid,150
+Furniture,Paid,1640
+Electronics,Pending,1890
+Electronics,Paid,559
+Electronics,Paid,1385
+Electronics,Paid,810
+Furniture,Paid,625
+Furniture,Paid,849
+Clothing,Paid,229
+Furniture,Paid,809
+Furniture,Paid,1205
+Home appliances,Paid,865
+Home appliances,Pending,485
+Furniture,Paid,1365
+Clothing,Paid,205
+Home appliances,Paid,120
+Electronics,Paid,439
+Sports,Paid,200
+Furniture,Paid,1020
+Home appliances,Paid,120
+Home appliances,Paid,535
+Furniture,Paid,1069
+Sports,Paid,79
+Home appliances,Paid,1155
+Electronics,Paid,939
+Sports,Paid,210
+Clothing,Pending,49
+Electronics,Paid,830
+Electronics,Paid,489
+Electronics,Paid,1265
+Sports,Paid,65
+Home appliances,Paid,525
+Furniture,Pending,1630
+Sports,Paid,215
+Electronics,Paid,1479
+Home appliances,Paid,1125
+Electronics,Paid,760
+Home appliances,Paid,480
+Home appliances,Paid,129
+Electronics,Paid,1410
+Furniture,Paid,2319
+Furniture,Paid,2109
+Furniture,Paid,1269
+Furniture,Paid,955
+Electronics,Cancelled,1365
+Home appliances,Pending,375
+Furniture,Paid,1005
+Home appliances,Paid,295
+Clothing,Paid,160
+Electronics,Paid,329
+Electronics,Pending,1249
+Clothing,Paid,169
+Furniture,Pending,965
+Home appliances,Paid,810
+Furniture,Paid,1520
+Sports,Paid,420

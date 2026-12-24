@@ -1,20 +1,20 @@
 id,split,question,operation,status,category,group_by,expected_value,unit
-21,extension,What is the average amount across all deals?,average,,,,343.09,RUB
-22,extension,What is the mean value of paid electronics deals?,average,Paid,Electronics,,400.00,RUB
-23,extension,Show the smallest paid deal amount.,min,Paid,,,0,RUB
-24,extension,How large was the most expensive cancelled deal?,max,Cancelled,,,1200,RUB
-25,extension,What was the lowest pending furniture amount?,min,Pending,Furniture,,90,RUB
-26,extension,What is the highest sports deal amount regardless of status?,max,,Sports,,600,RUB
+21,extension,What is the average amount across all deals?,average,,,,356.00,USD
+22,extension,What is the mean value of paid electronics deals?,average,Paid,Electronics,,474.00,USD
+23,extension,Show the smallest paid deal amount.,min,Paid,,,0,USD
+24,extension,How large was the most expensive cancelled deal?,max,Cancelled,,,799,USD
+25,extension,What was the lowest pending furniture amount?,min,Pending,Furniture,,549,USD
+26,extension,What is the highest sports deal amount regardless of status?,max,,Sports,,279,USD
 27,extension,How many transactions are awaiting payment?,count,Pending,,,3,deals
-28,extension,Add up the amounts for all paid sports deals.,sum,Paid,Sports,,204,RUB
-29,extension,Count deals by payment status.,count,,,status,"{""Paid"":6,""Pending"":3,""Cancelled"":2}",deals
-30,extension,How many paid deals were there in each category?,count,Paid,,category,"{""Sports"":3,""Furniture"":1,""Electronics"":2}",deals
-31,extension,Plot total paid amounts by category.,sum,Paid,,category,"{""Sports"":204,""Furniture"":700,""Electronics"":800}",RUB
-32,extension,Break down the total amount of all deals by status.,sum,,,status,"{""Paid"":1704,""Pending"":720,""Cancelled"":1350}",RUB
-33,extension,Show the average paid deal value per category.,average,Paid,,category,"{""Sports"":""68.00"",""Furniture"":""700.00"",""Electronics"":""400.00""}",RUB
-34,extension,What is the average electronics deal amount for each payment status?,average,,Electronics,status,"{""Paid"":""400.00"",""Cancelled"":""150.00""}",RUB
-35,extension,Give me the smallest deal amount for each status.,min,,,status,"{""Paid"":0,""Pending"":30,""Cancelled"":150}",RUB
-36,extension,Show the largest pending amount in each category.,max,Pending,,category,"{""Sports"":600,""Furniture"":90,""Clothing"":30}",RUB
+28,extension,Add up the amounts for all paid sports deals.,sum,Paid,Sports,,198,USD
+29,extension,Count deals by payment status.,count,,,status,"{""Cancelled"":2,""Paid"":6,""Pending"":3}",deals
+30,extension,How many paid deals were there in each category?,count,Paid,,category,"{""Electronics"":2,""Furniture"":1,""Sports"":3}",deals
+31,extension,Plot total paid amounts by category.,sum,Paid,,category,"{""Electronics"":948,""Furniture"":899,""Sports"":198}",USD
+32,extension,Break down the total amount of all deals by status.,sum,,,status,"{""Cancelled"":998,""Paid"":2045,""Pending"":873}",USD
+33,extension,Show the average paid deal value per category.,average,Paid,,category,"{""Electronics"":""474.00"",""Furniture"":""899.00"",""Sports"":""66.00""}",USD
+34,extension,What is the average electronics deal amount for each payment status?,average,,Electronics,status,"{""Cancelled"":""199.00"",""Paid"":""474.00""}",USD
+35,extension,Give me the smallest deal amount for each status.,min,,,status,"{""Cancelled"":199,""Paid"":0,""Pending"":45}",USD
+36,extension,Show the largest pending amount in each category.,max,Pending,,category,"{""Clothing"":45,""Furniture"":549,""Sports"":279}",USD
 37,extension,What was our sales revenue?,clarify,,,,,
 38,extension,What was the median amount of paid deals?,unsupported,,,,,
 39,extension,How many paid deals were in the Books category?,unknown_category,,,,,

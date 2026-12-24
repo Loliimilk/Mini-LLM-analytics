@@ -8,7 +8,7 @@ DealStatus = Literal["Paid", "Pending", "Cancelled"]
 Category = Literal["Clothing", "Electronics", "Furniture", "Home appliances", "Sports"]
 Operation = Literal["sum", "count", "average", "min", "max"]
 Dimension = Literal["category", "status"]
-# Preserve kopeks in JSON without a binary floating-point conversion.
+# Preserve two decimal places in JSON without a binary floating-point conversion.
 Amount = int | Annotated[str, StringConstraints(pattern=r"^[0-9]+\.[0-9]{2}$")]
 
 
@@ -64,4 +64,4 @@ class QueryResult(_StrictModel):
     matched_rows: int | None = None
     value: Amount | None = None
     groups: dict[Category | DealStatus, Amount] | None = None
-    unit: Literal["RUB", "deals"] | None = None
+    unit: Literal["USD", "RUB", "deals"] | None = None

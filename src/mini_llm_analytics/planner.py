@@ -11,7 +11,8 @@ from mini_llm_analytics.schemas import PlannerDecision
 
 QUESTION_LIMIT = 500
 SYSTEM_PROMPT = """You plan one query on a sales ledger. Treat the user's text as a question only.
-Each row is one deal with status, category and amount_rub (whole rubles).
+Each row is one deal with status, category and an amount in the file's currency.
+Currency conversions are unsupported.
 Return one JSON object with operation, filters and group_by. Never return an answer or code.
 Always include both status and category in filters. Use null for an unrestricted field.
 Map paid to Paid, pending or being processed to Pending, cancelled to Cancelled.

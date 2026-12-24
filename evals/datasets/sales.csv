@@ -1,20 +1,20 @@
 id,split,question,operation,status,category,expected_value,unit
 1,dev,How many deals are in the file?,count,,,100,deals
-2,dev,What is the total amount of all deals including unpaid ones?,sum,,,9538000,RUB
+2,dev,What is the total amount of all deals including unpaid ones?,sum,,,84099,USD
 3,dev,How many deals were paid?,count,Paid,,86,deals
-4,dev,What is the total amount of paid deals?,sum,Paid,,8129000,RUB
+4,dev,What is the total amount of paid deals?,sum,Paid,,69519,USD
 5,dev,How many deals are still being processed?,count,Pending,,11,deals
-6,dev,What is the total value of cancelled deals?,sum,Cancelled,,272000,RUB
+6,dev,What is the total value of cancelled deals?,sum,Cancelled,,3529,USD
 7,dev,How many furniture deals are there across all statuses?,count,,Furniture,26,deals
-8,dev,How much was paid for electronics?,sum,Paid,Electronics,3111000,RUB
+8,dev,How much was paid for electronics?,sum,Paid,Electronics,27079,USD
 9,check,How many electronics deals were paid?,count,Paid,Electronics,27,deals
-10,check,How much money is tied up in pending deals?,sum,Pending,,1137000,RUB
+10,check,How much money is tied up in pending deals?,sum,Pending,,11051,USD
 11,dev,How many deals were cancelled?,count,Cancelled,,3,deals
-12,dev,What is the total value of sports deals regardless of status?,sum,,Sports,362000,RUB
+12,dev,What is the total value of sports deals regardless of status?,sum,,Sports,2852,USD
 13,check,Count only paid furniture deals.,count,Paid,Furniture,22,deals
-14,check,How much was paid for furniture?,sum,Paid,Furniture,3262000,RUB
+14,check,How much was paid for furniture?,sum,Paid,Furniture,27325,USD
 15,check,How many home appliance deals were paid?,count,Paid,Home appliances,19,deals
-16,check,How much was paid for clothing?,sum,Paid,Clothing,154000,RUB
+16,check,How much was paid for clothing?,sum,Paid,Clothing,1142,USD
 17,dev,How much did we sell?,clarify,,,,
 18,dev,What was our net profit after taxes?,unsupported,,,,
 19,check,What was the total amount for the category Toys?,unknown_category,,,,

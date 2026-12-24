@@ -33,7 +33,11 @@ def test_whitespace_and_case_normalization_preserves_zero_and_repeated_deals():
 @pytest.mark.parametrize(
     ("text", "message"),
     [
-        ("category,status\nSports,Paid", "Missing required columns: amount_rub"),
+        ("category,status\nSports,Paid", "Use exactly one amount column"),
+        ("category,amount_usd\nSports,20", "Missing required columns: status"),
+        ("status,amount_usd\nPaid,20", "Missing required columns: category"),
+        ("category,status,amount_usd,amount_rub\nSports,Paid,2,3", "Use exactly one amount"),
+        ("category,status,amount_usd,сумма_сделки_руб\nSports,Paid,2,3", "Use exactly one amount"),
         ("category,status,статус,amount_rub\nSports,Paid,Pending,1", "Duplicate sales"),
         (HEADER + "private,Paid,10", "Row 2: invalid category"),
         (HEADER + ",Paid,10", "invalid category"),
@@ -61,3 +65,10 @@ def test_reject_totals_that_would_overflow_pandas():
     data = HEADER + "Sports,Paid,999999999999999\n" * 9_224
     with pytest.raises(DataError, match="integer range"):
         load_sales(data.encode(), "sales.csv")
+
+
+def test_usd_column_preserves_whole_dollars_and_rejects_fractional_input():
+    data = b"category,status,Amount_USD\nSports,Paid,100"
+    assert load_sales(data, "sales.csv")["amount_usd"].tolist() == [100]
+    with pytest.raises(DataError, match="Row 2: amount_usd"):
+        load_sales(data + b".15", "sales.csv")
