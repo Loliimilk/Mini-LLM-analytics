@@ -10,6 +10,14 @@ CHARTS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "charts")
 
 st.set_page_config(page_title="Data Analyzer", layout="wide")
 
+st.warning(
+    "Legacy experiment. The model can run Python with this process's permissions. "
+    "Data may be sent to a remote provider. Use only disposable, isolated environments "
+    "with synthetic data. Never expose this app to other users."
+)
+if not st.checkbox("I understand the risks of running generated code"):
+    st.stop()
+
 st.markdown("""
     <style>
     .block-container { padding-top: 2rem; }
