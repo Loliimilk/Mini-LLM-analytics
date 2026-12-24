@@ -21,6 +21,39 @@ def test_published_splits_and_no_duplicate_ids():
     assert (len(dev), len(check)) == (12, 8)
     assert len({c.id for c in dev + check}) == 20
     assert sum(c.plan is not None for c in dev + check) == 16
+    extension = ev.load_cases(ev.EXTENSION, "extension")
+    assert len(extension) == 20
+    assert len({c.id for c in dev + check + extension}) == 40
+    assert sum(c.groups is not None for c in extension) == 8
+
+
+def test_group_scoring_requires_exact_keys_values_and_plan():
+    case = next(c for c in ev.load_cases(ev.EXTENSION, "extension") if c.id == 29)
+    result = QueryResult(
+        status="success",
+        plan=case.plan,
+        groups={"Pending": 3, "Paid": 6, "Cancelled": 2},
+        unit="deals",
+        total_rows=11,
+        matched_rows=11,
+    )
+    assert ev.score(case, result)["correct"]
+    for groups in [None, {"Paid": 6}, {"Paid": 6, "Pending": 2, "Cancelled": 3}]:
+        scores = ev.score(case, result.model_copy(update={"groups": groups}))
+        assert scores == {"plan_ok": True, "number_ok": False, "correct": False}
+    wrong = case.plan.model_copy(update={"group_by": "category"})
+    assert not ev.score(case, result.model_copy(update={"plan": wrong}))["correct"]
+
+
+@pytest.mark.parametrize("expected", ['{"Sports":true}', '{"Sports":4}', "[]"])
+def test_invalid_group_labels_stop_before_inference(tmp_path, expected):
+    dataset = tmp_path / "cases.csv"
+    dataset.write_text(
+        "id,split,question,operation,status,category,group_by,expected_value,unit\n"
+        + f"1,extension,test,count,Paid,,category,{expected},deals\n"
+    )
+    with pytest.raises(ValueError):
+        ev.load_cases(dataset, "extension")
 
 
 def test_accidental_number_match_is_not_an_end_to_end_pass():
@@ -145,6 +178,32 @@ def test_interruption_preserves_rows_without_claiming_a_complete_run(tmp_path, m
     assert not (folder / "summary.json").exists()
 
 
+def _replay(folder, manifest, dataset):
+    cases = {c.id: c for c in ev.load_cases(dataset, manifest["split"])}
+    rows = [json.loads(line) for line in (folder / "results.jsonl").read_text().splitlines()]
+    assert len(rows) == manifest["questions"] == len(cases)
+    assert {row["id"] for row in rows} == set(cases)
+    for row in rows:
+        answer = QueryResult.model_validate(row["result"])
+        scores = ev.score(cases[row["id"]], answer)
+        assert all(row[k] == v for k, v in scores.items())
+    assert ev.summarize(rows) == json.loads((folder / "summary.json").read_text())
+
+
+def test_replay_extension():
+    folder = Path("evals/reports/extension-2026-12-24")
+    manifest = json.loads((folder / "manifest.json").read_text())
+    assert manifest["split"] == "extension"
+    for filename, key in [
+        (folder / "prompt.txt", "prompt_sha256"),
+        (ev.EXTENSION, "dataset_sha256"),
+        (ev.EXTENSION_SALES, "sample_sha256"),
+    ]:
+        # These fixtures were saved with LF. Allow Git to check them out as CRLF.
+        assert sha256(filename.read_text(encoding="utf-8").encode()).hexdigest() == manifest[key]
+    _replay(folder, manifest, ev.EXTENSION)
+
+
 def test_replay_archived_scores_and_verify_frozen_check():
     """Re-score saved responses offline. Never call the model from CI."""
     root = Path("evals/reports/2026-12-24")
@@ -159,15 +218,7 @@ def test_replay_archived_scores_and_verify_frozen_check():
         manifest = json.loads(path.read_text())
         manifests.append(manifest)
         assert manifest["prompt_sha256"] in prompts
-        cases = {c.id: c for c in ev.load_cases(ev.DATASET, manifest["split"])}
-        rows = [json.loads(line) for line in (folder / "results.jsonl").read_text().splitlines()]
-        assert len(rows) == manifest["questions"] == len(cases)
-        assert {row["id"] for row in rows} == set(cases)
-        for row in rows:
-            answer = QueryResult.model_validate(row["result"])
-            scores = ev.score(cases[row["id"]], answer)
-            assert all(row[k] == v for k, v in scores.items())
-        assert ev.summarize(rows) == json.loads((folder / "summary.json").read_text())
+        _replay(folder, manifest, ev.DATASET)
     assert [m["split"] for m in manifests] == ["dev"] * 4 + ["check"]
     keys = ("model", "dataset_sha256", "sample_sha256", "source_sha256", "prompt_sha256")
     assert all(manifests[-2][k] == manifests[-1][k] for k in keys)

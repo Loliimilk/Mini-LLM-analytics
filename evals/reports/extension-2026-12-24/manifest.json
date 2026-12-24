@@ -1,0 +1,26 @@
+{
+  "started_utc": "2026-12-24T12:56:37.201888+00:00",
+  "split": "extension",
+  "questions": 20,
+  "model": "qwen3.5:4b",
+  "local_endpoint": true,
+  "python": "3.12.16",
+  "usd_per_million_input_output": null,
+  "dataset_sha256": "48fb233b655f1afc985b8d5446e5369c05db98f58426fbaf9d88584de637fb5d",
+  "sample_sha256": "0734381f81944030dc472f09b91e64277b8dcc7c6e99fe9c1fe7cd4a11a840cf",
+  "prompt_sha256": "4409b11df73726d68cca393f48ca92d17f7eaca9d6a0e3b65dac30043457040b",
+  "source_sha256": {
+    "__init__.py": "2ce1f71a7fc12ddc05ca3b90abbdbc47862d2ca456727fc579b6ceb6105aad1c",
+    "app.py": "5e64495dc786f89bea4aee2e961ca74e4ea5aa8c04fb708f10cf9f935614f98d",
+    "config.py": "8d4e241f077798587993bdfcd0d5743e99c5a57e471dec98da4cabe79bd3b87f",
+    "demo.py": "0b67265b09141de63b3f5ef9dab587da482660def2b40306f6feb8a046ded526",
+    "evaluation.py": "01ea7f588630cdefc053303cb98f31bd2d9f67ffd8a2840f479bc773cd46a435",
+    "executor.py": "ba967df2cb74c8340cd120c0145037724a371cb5e0f3d2b25ec53dc5635693c8",
+    "loader.py": "bacda67039046466c8b92b6f9b47d5b9fe082d1889d84568b1a8e84e767269d6",
+    "planner.py": "b18bca24ef1990ee8790494f76355d97b809ac834f741d4cfb567b689c187654",
+    "sales.py": "72cc11bfda53af6fdf7bf5654ced60f56fdc6ad08e3e59d428f736d78b657617",
+    "sample.py": "558dda2e92fb65c4190a6c354352d3cb719901cf4964a7d25683c46ed75d6415",
+    "schemas.py": "9e274ac18d41b8d36a735305bf63bacfc07dca19bcfff0410d108f091621d50b",
+    "service.py": "90b42ac1d2c17b9e9ee2f875627d1bd3864a659a7f113a0e66fc83475ed64267"
+  }
+}

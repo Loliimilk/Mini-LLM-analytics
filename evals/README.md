@@ -1,11 +1,19 @@
 # Sales planner evaluation
 
-[Live results and recorded outputs from 24 December 2026](reports/2026-12-24/README.md)
+See the [original experiment](reports/2026-12-24/README.md) and the
+[extended planner run](reports/extension-2026-12-24/README.md) from 24 December 2026.
 
 The [question set](datasets/sales.csv) has 12 development cases and 8 check cases.
 Both splits are public. Use development failures to improve the planner, freeze
 the configuration, then run the check split once. Report all attempts separately.
 These cases cover one sales schema and a small set of English questions.
+
+The [extension](datasets/extension.csv) adds 20 questions on a separate
+[11-deal synthetic file](datasets/extension_sales.csv). It includes eight scalar
+calculations, eight grouped calculations and four non-numeric outcomes. The
+amounts include zero and group sizes differ. All 40 public cases use the
+same sales vocabulary. A second table tests recalculation with new rows.
+The planner never sees the rows, so this does not test schema discovery.
 
 ## Reproduce a live run
 
@@ -24,6 +32,12 @@ cases if needed, then freeze the model, prompt, source and data for the comparis
 ```sh
 uv run --locked python -m mini_llm_analytics.evaluation --split check
 ```
+
+Run the extension independently with
+`uv run --locked python -m mini_llm_analytics.evaluation --split extension`.
+The runner validates the expected answers against the corresponding table
+before inference. A grouped reference stores a JSON object in the CSV
+`expected_value` field. The average is a decimal string with two places.
 
 Remote requests require the additional flag `--allow-remote`. Check pricing before
 enabling it. Each question starts a new conversation and may generate up to two
@@ -47,8 +61,8 @@ by Git). Keep the folder even if a run fails. Review contents before sharing.
 
 | Metric | Rule |
 | --- | --- |
-| Plan accuracy | Exact operation, status filter and category filter across numeric questions |
-| Numeric accuracy | Exact whole number and unit across numeric questions |
+| Plan accuracy | Exact operation, both filters and grouping dimension across numeric questions |
+| Numeric accuracy | Exact value and unit. For groups, every label and value must match, in any order. Missing or extra groups fail the question. |
 | End-to-end accuracy | Correct plan, value, unit and success status, or exact expected non-numeric outcome with no plan or number |
 | Technical errors | Timeouts, provider failures, invalid responses and invalid questions count as failures in the denominator |
 | Latency | Wall time from entering the service through validation and calculation, including retries. Excludes dataset loading and UI rendering. Median and nearest-rank p95 include failures. |
@@ -61,6 +75,6 @@ It excludes discounts, caching and infrastructure. Missing rates or usage and
 multiple HTTP attempts leave the estimate unknown. Totals with missing values
 stay null. Local inference does not measure electricity or hardware costs.
 
-The four non-numeric cases cover a request for clarification, two unsupported
+Each set of 20 includes four non-numeric cases covering a request for clarification, two unsupported
 questions and an unknown category. A technical failure never earns credit for
 refusing to calculate. A valid plan can still choose the wrong filters.

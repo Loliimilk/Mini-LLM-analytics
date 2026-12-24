@@ -16,11 +16,15 @@ from time import perf_counter
 from mini_llm_analytics.config import Settings, load_settings
 from mini_llm_analytics.executor import execute_query
 from mini_llm_analytics.planner import SYSTEM_PROMPT, Usage
-from mini_llm_analytics.sample import load_sample, sample_bytes
-from mini_llm_analytics.schemas import QueryPlan, QueryResult
+from mini_llm_analytics.sales import load_sales
+from mini_llm_analytics.sample import sample_bytes
+from mini_llm_analytics.schemas import Amount, QueryPlan, QueryResult
 from mini_llm_analytics.service import ask_sales
 
 DATASET = Path("evals/datasets/sales.csv")
+EXTENSION = DATASET.with_name("extension.csv")
+EXTENSION_SALES = DATASET.with_name("extension_sales.csv")
+SPLITS = ("dev", "check", "extension")
 RUNS = Path("evals/runs")
 NON_NUMERIC = {
     "clarify": "clarification_required",
@@ -36,19 +40,25 @@ class Case:
     question: str
     status: str
     plan: QueryPlan | None
-    value: int | None
+    value: Amount | None
     unit: str | None
+    groups: dict[str, Amount] | None = None
 
 
-def load_cases(path: Path, split: str) -> list[Case]:
+def _sales_bytes(split: str) -> bytes:
+    return EXTENSION_SALES.read_bytes() if split == "extension" else sample_bytes()
+
+
+def load_cases(path: Path, split: str, *, sales=None) -> list[Case]:
     """Validate labels before making any calls, keeping check cases out of dev runs."""
-    sales = load_sample()
+    if sales is None:
+        sales = load_sales(_sales_bytes(split), "sales.csv")
     cases = []
     seen = set()
     with path.open(encoding="utf-8-sig", newline="") as stream:
         for row in csv.DictReader(stream):
             number = int(row["id"])
-            if number in seen or row["split"] not in ("dev", "check"):
+            if number in seen or row["split"] not in SPLITS:
                 raise ValueError(f"Duplicate ID or invalid split for case {number}")
             seen.add(number)
             if row["split"] != split:
@@ -57,25 +67,42 @@ def load_cases(path: Path, split: str) -> list[Case]:
             if not question:
                 raise ValueError(f"Empty question in case {number}")
             op = row["operation"]
+            dimension = row.get("group_by") or None
             if op in NON_NUMERIC:
-                if any(row[key] for key in ("status", "category", "expected_value", "unit")):
+                if dimension or any(
+                    row[key] for key in ("status", "category", "expected_value", "unit")
+                ):
                     raise ValueError(f"Unexpected calculation fields in case {number}")
                 cases.append(Case(number, question, NON_NUMERIC[op], None, None, None))
                 continue
             plan = QueryPlan.model_validate(
                 {
                     "operation": op,
+                    "group_by": dimension,
                     "filters": {
                         "status": row["status"] or None,
                         "category": row["category"] or None,
                     },
                 }
             )
-            value, unit = int(row["expected_value"]), row["unit"]
+            expected, unit = row["expected_value"], row["unit"]
+            value = groups = None
+            if dimension:
+                groups = json.loads(expected)
+                if not isinstance(groups, dict) or any(
+                    type(v) not in (int, str) for v in groups.values()
+                ):
+                    raise ValueError(f"Invalid groups for case {number}")
+            else:
+                value = expected if op == "average" else int(expected)
             reference = execute_query(sales, plan)
-            if (reference.value, reference.unit) != (value, unit):
+            if reference.status != "success" or (
+                reference.value,
+                reference.groups,
+                reference.unit,
+            ) != (value, groups, unit):
                 raise ValueError(f"Reference does not match the sample for case {number}")
-            cases.append(Case(number, question, "success", plan, value, unit))
+            cases.append(Case(number, question, "success", plan, value, unit, groups))
     if not cases:
         raise ValueError(f"No cases for {split}")
     return cases
@@ -83,11 +110,10 @@ def load_cases(path: Path, split: str) -> list[Case]:
 
 def score(case: Case, result: QueryResult) -> dict:
     plan_ok = result.plan == case.plan if case.plan else None
-    number_ok = (result.value, result.unit) == (case.value, case.unit) if case.plan else None
+    matches = (result.value, result.groups, result.unit) == (case.value, case.groups, case.unit)
+    number_ok = matches if case.plan else None
     correct = result.status == case.status and (
-        (plan_ok and number_ok)
-        if case.plan
-        else (result.plan is None and result.value is None and result.unit is None)
+        (plan_ok and number_ok) if case.plan else (result.plan is None and matches)
     )
     return {"plan_ok": plan_ok, "number_ok": number_ok, "correct": correct}
 
@@ -129,8 +155,10 @@ def estimate_usd(usage: Usage, rates: tuple[float, float] | None) -> float | Non
 
 
 def run(split: str, settings: Settings, rates: tuple[float, float] | None = None) -> Path:
-    cases = load_cases(DATASET, split)
-    sales = load_sample()
+    dataset = EXTENSION if split == "extension" else DATASET
+    raw_sales = _sales_bytes(split)
+    sales = load_sales(raw_sales, "sales.csv")
+    cases = load_cases(dataset, split, sales=sales)
     started = datetime.now(UTC)
     folder = RUNS / f"{started:%Y%m%dT%H%M%S%fZ}-{split}"
     folder.mkdir(parents=True)
@@ -142,8 +170,8 @@ def run(split: str, settings: Settings, rates: tuple[float, float] | None = None
         "local_endpoint": settings.local,
         "python": platform.python_version(),
         "usd_per_million_input_output": rates,
-        "dataset_sha256": sha256(DATASET.read_bytes()).hexdigest(),
-        "sample_sha256": sha256(sample_bytes()).hexdigest(),
+        "dataset_sha256": sha256(dataset.read_bytes()).hexdigest(),
+        "sample_sha256": sha256(raw_sales).hexdigest(),
         "prompt_sha256": sha256(SYSTEM_PROMPT.encode()).hexdigest(),
         "source_sha256": {
             f.name: sha256(f.read_bytes()).hexdigest()
@@ -179,7 +207,7 @@ def run(split: str, settings: Settings, rates: tuple[float, float] | None = None
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--split", choices=["dev", "check"], required=True)
+    parser.add_argument("--split", choices=SPLITS, required=True)
     parser.add_argument("--allow-remote", action="store_true", help="Allow billable model calls")
     parser.add_argument("--usd-per-million", nargs=2, type=float, metavar=("INPUT", "OUTPUT"))
     args = parser.parse_args()

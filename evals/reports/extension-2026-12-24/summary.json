@@ -1,0 +1,25 @@
+{
+  "questions": 20,
+  "correct": 18,
+  "numeric_questions": 16,
+  "correct_plans": 16,
+  "correct_numbers_and_units": 16,
+  "non_numeric_correct": 2,
+  "errors": 0,
+  "statuses": {
+    "success": 16,
+    "clarification_required": 2,
+    "no_matching_rows": 1,
+    "unsupported": 1
+  },
+  "latency_p50_ms": 11727.015,
+  "latency_p95_ms": 12468.52,
+  "http_attempts": 21,
+  "input_tokens": 7999,
+  "output_tokens": 866,
+  "estimated_usd": null,
+  "failed_ids": [
+    38,
+    39
+  ]
+}
