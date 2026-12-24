@@ -22,12 +22,14 @@ uv run --locked streamlit run streamlit_app.py --server.address=127.0.0.1
 
 Open [the local app](http://127.0.0.1:8501). Switch between **All**, **Paid**,
 **Pending** and **Cancelled**. Both the totals and the visible rows should change.
+Select **Paid** and **Electronics** together. The sample should show 27 deals
+worth 3,111,000 RUB. Open **Calculation details** to inspect the plan and result.
 
 ## Try your own data
 
 Save this example as `sales.csv` in UTF-8 and upload it in the sidebar.
 **All** should show 2 deals worth 145 RUB. **Paid** should show 1 deal worth 120 RUB.
-Clear the upload to return to the sample. Replacing a file resets the status filter.
+Clear the upload to return to the sample. Replacing a file resets both filters.
 
 ```csv
 category,status,amount_rub
@@ -75,7 +77,30 @@ Individual deal values and distributions do not represent the original data.
 | Cancelled | 3 | 272,000 |
 | All | 100 | 9,538,000 |
 
-These figures are reference totals. They do not measure LLM accuracy.
+## Run a query in Python
+
+The app builds a plan from the controls. You can also supply a plan directly.
+Only `sum` (whole rubles) and `count` (deals) are supported. Both filters must
+be present. Use the exact English labels above or `None` for an unrestricted field.
+
+```python
+from mini_llm_analytics.executor import execute_query
+from mini_llm_analytics.sample import load_sample
+
+plan = {
+    "operation": "sum",
+    "filters": {"status": "Paid", "category": "Electronics"},
+}
+result = execute_query(load_sample(), plan)
+assert result.status == "success"
+assert (result.value, result.unit, result.matched_rows) == (3_111_000, "RUB", 27)
+```
+
+Changing the operation to `count` returns 27 deals. No plan can select a custom
+column or supply an expression. Missing keys and extra fields produce
+`invalid_response`. An unlisted category such as Toys gives `unknown_category`.
+Valid filters that match nothing give `no_matching_rows`. None of these states
+has a numeric answer. A real deal worth zero rubles still counts as a deal.
 
 ## Run the checks
 
@@ -83,6 +108,7 @@ These figures are reference totals. They do not measure LLM accuracy.
 uv run --locked ruff check .
 uv run --locked ruff format --check .
 uv run --locked pytest --cov=mini_llm_analytics --cov-report=term-missing
+uv run --locked pytest tests/test_executor.py -k reference_calculations
 ```
 
 Tests cover CSV quoting, malformed rows, both Excel formats, sales validation,
@@ -90,13 +116,21 @@ reference totals and file replacement in Streamlit. The tiny XLS fixture contain
 the two synthetic deals above. [CI](.github/workflows/ci.yml) installs a non-editable
 copy to verify that the package includes its sample file.
 
+The [reference set](evals/datasets/sales.csv) contains 12 development and 8 check
+questions. The calculation tests supply the expected operations and filters for
+all 16 numeric cases. They verify the executor independently of language parsing.
+The four remaining questions describe clarification and refusal behavior for a
+future planner. These checks do not measure LLM accuracy.
+
 ## Architecture and limits
 
 - [streamlit_app.py](streamlit_app.py) starts the preview.
 - [loader.py](src/mini_llm_analytics/loader.py) checks file structure before creating a DataFrame.
 - [sales.py](src/mini_llm_analytics/sales.py) validates sales fields and normalizes labels.
 - [sample.py](src/mini_llm_analytics/sample.py) sends the bundled CSV through the same checks.
-- [app.py](src/mini_llm_analytics/app.py) filters rows and displays the result.
+- [schemas.py](src/mini_llm_analytics/schemas.py) defines the plan and result formats.
+- [executor.py](src/mini_llm_analytics/executor.py) validates plans and calculates results.
+- [app.py](src/mini_llm_analytics/app.py) displays the result and the exact rows used.
 
 The preview executes no generated code. It does not automatically load the original
 tables or PDF. Their provenance has not been verified. Keep them out of demos,

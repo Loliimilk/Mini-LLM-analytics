@@ -66,3 +66,22 @@ def test_legacy_excel_displays_formula_warning():
     assert not app.exception
     assert "stale formula results" in app.warning[0].value
     assert app.metric[1].value == "145 RUB"
+
+
+def test_category_and_status_match_visible_rows_and_reset_on_upload():
+    app = AppTest.from_file(str(ENTRY_POINT), default_timeout=15).run()
+    app.radio[0].set_value("Paid").run()
+    app.selectbox[0].set_value("Electronics").run()
+    assert not app.exception
+    assert [metric.value for metric in app.metric] == ["27 of 100", "3,111,000 RUB"]
+    rows = app.dataframe[0].value
+    assert len(rows) == 27 and rows["amount_rub"].sum() == 3_111_000
+    assert set(rows["category"]) == {"Electronics"}
+    assert set(rows["status"]) == {"Paid"}
+    assert app.json
+
+    data = b"category,status,amount_rub\nSports,Pending,120"
+    app.file_uploader[0].upload("new.csv", data, "text/csv").run()
+    assert not app.exception
+    assert app.selectbox[0].value == app.radio[0].value == "All"
+    assert app.metric[1].value == "120 RUB"

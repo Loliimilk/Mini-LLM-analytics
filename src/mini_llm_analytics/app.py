@@ -2,6 +2,7 @@
 
 import streamlit as st
 
+from mini_llm_analytics.executor import execute_with_rows
 from mini_llm_analytics.loader import MAX_COLUMNS, MAX_FILE_MIB, MAX_ROWS, DataError
 from mini_llm_analytics.sales import CATEGORIES, STATUSES, load_sales
 from mini_llm_analytics.sample import load_sample
@@ -9,6 +10,7 @@ from mini_llm_analytics.sample import load_sample
 
 def _reset_filter() -> None:
     st.session_state["deal_status"] = "All"
+    st.session_state["deal_category"] = "All"
 
 
 def main() -> None:
@@ -44,13 +46,28 @@ def main() -> None:
         horizontal=True,
         key="deal_status",
     )
-    selected = sales if status == "All" else sales.loc[sales["status"] == status]
-    if selected.empty:
-        st.info("No deals match this status. Choose another status or select All.")
+    category = st.selectbox("Category", ["All", *CATEGORIES], key="deal_category")
+    result, selected = execute_with_rows(
+        sales,
+        {
+            "operation": "sum",
+            "filters": {
+                "status": None if status == "All" else status,
+                "category": None if category == "All" else category,
+            },
+        },
+    )
+    if result.status == "no_matching_rows":
+        st.info("No deals match these filters. Change the status or category.")
+        return
+    if result.status != "success" or selected is None:
+        st.error("Cannot run these filters. Choose a listed status and category.")
         return
     count, amount = st.columns(2)
-    count.metric("Matching deals", f"{len(selected)} of {len(sales)}")
-    amount.metric("Total deal amount", f"{selected['amount_rub'].sum():,} RUB")
+    count.metric("Matching deals", f"{result.matched_rows} of {result.total_rows}")
+    amount.metric("Total deal amount", f"{result.value:,} {result.unit}")
+    with st.expander("Calculation details"):
+        st.json(result.model_dump())
     st.dataframe(
         selected,
         hide_index=True,
