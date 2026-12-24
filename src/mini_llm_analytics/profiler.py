@@ -1,10 +1,11 @@
 """Local column suggestions and reversible conversions for a single table."""
 
 import re
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, time
 from decimal import Decimal
 from enum import StrEnum
+from uuid import uuid4
 
 import pandas as pd
 
@@ -42,12 +43,41 @@ class Column:
     missing: int
     distinct: int
     confirmed: bool = False
+    unit: str | None = None
+    unit_source: str | None = None
 
 
 @dataclass(frozen=True)
 class TableProfile:
     raw: pd.DataFrame
     columns: tuple[Column, ...]
+    # dataclasses.replace creates a fresh revision on every accepted edit.
+    revision: str = field(default_factory=lambda: uuid4().hex, init=False, compare=False)
+
+    def with_unit(
+        self, column_id: str, unit: str | None = None, *, source: str | None = None
+    ) -> "TableProfile":
+        """Bind local unit metadata or a per-row unit column, never supplied by a plan."""
+        if unit is None and source is None:
+            raise DataError("Specify a unit or its source column.")
+        if unit is not None and (not isinstance(unit, str) or not 1 <= len(unit.strip()) <= 64):
+            raise DataError("Use a short, non-empty unit.")
+        if source is not None and not any(
+            c.id == source and c.reading.kind in {"text", "category", "identifier"}
+            for c in self.columns
+        ):
+            raise DataError("Choose a column containing unit labels.")
+        if not any(c.id == column_id and c.reading.kind == "number" for c in self.columns):
+            raise DataError("Choose a numeric column for the unit.")
+        return replace(
+            self,
+            columns=tuple(
+                replace(c, unit=unit.strip() if unit else None, unit_source=source)
+                if c.id == column_id
+                else c
+                for c in self.columns
+            ),
+        )
 
     def with_reading(self, column_id: str, reading: Reading) -> "TableProfile":
         """Reparse original cells. A failed conversion cannot change the active profile."""
@@ -58,6 +88,8 @@ class TableProfile:
                     updated = _column(
                         index, col.name, self.raw[col.name].tolist(), col.inferred, reading
                     )
+                    if reading.kind == "number":
+                        updated = replace(updated, unit=col.unit, unit_source=col.unit_source)
                 return replace(
                     self,
                     columns=self.columns[:index]
