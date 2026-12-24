@@ -4,10 +4,9 @@
 contains 100 deals worth 9,538,000 RUB. Only 86 were paid, worth 8,129,000 RUB.
 Including pending and cancelled deals adds 1,409,000 RUB.
 
-The current app is a local Streamlit preview. Start with the sample or upload
-one sales table. Select **Paid** to see the total and inspect the rows behind
-it. The preview needs no credentials and makes no model calls. Natural language
-queries and live model evaluations are planned.
+Start with the sample or upload one sales table. Select **Paid** to inspect
+the rows behind the total. Manual mode needs no API key. In optional AI mode,
+a model proposes a structured query and Python computes the result locally.
 
 ## Run locally
 
@@ -24,6 +23,38 @@ Open [the local app](http://127.0.0.1:8501). Switch between **All**, **Paid**,
 **Pending** and **Cancelled**. Both the totals and the visible rows should change.
 Select **Paid** and **Electronics** together. The sample should show 27 deals
 worth 3,111,000 RUB. Open **Calculation details** to inspect the plan and result.
+
+## Ask a question with AI
+
+The planner uses an OpenAI-compatible Chat Completions endpoint with JSON Schema
+support. For a local run with Ollama and an installed `qwen3.5:4b` model, start
+Ollama and create a project-root `.env` from [.env.example](.env.example).
+
+```dotenv
+API_URL=http://127.0.0.1:11434/v1
+MODEL=qwen3.5:4b
+API_KEY=
+```
+
+For a remote provider, set the HTTPS base URL, a compatible model ID and its key.
+Environment variables take precedence over `.env`. Keep credentials out of Git.
+Check the provider and model shown in the app before using **Ask**. Remote calls
+may incur charges. The manual controls never submit questions.
+
+1. Enable **Ask a question with AI** and enter **What is the total amount of paid deals?**
+2. Click **Ask**. Each question starts a new query without previous filters or history.
+3. Check that the selected status is **Paid**, the category is **All** and the
+   sample result is 8,129,000 RUB across 86 deals. Compare with manual mode.
+
+The request includes the question, planning instructions and the fixed schema.
+It excludes uploaded rows, file names and computed totals. Do not put sensitive
+details in the question. The planner can ask for clarification, flag an unknown
+category or decline unsupported requests. Rephrase ambiguous questions in full.
+
+The SDK can retry a transient failure once. The connection timeout is 5 seconds.
+The read timeout per attempt is 90 seconds locally and 30 seconds remotely.
+Failed or malformed responses show no result. A valid plan can still use the
+wrong filter, so inspect the plan before relying on its answer.
 
 ## Try your own data
 
@@ -59,7 +90,7 @@ display. Each row represents one deal, including repeated rows.
   Row numbers count the header as row 1 and a quoted multiline CSV record as one row.
 
 Use trusted files on a local server. The upload goes to the Streamlit process.
-The app does not save it to disk or send its contents to an LLM.
+The app does not save the upload to disk or attach it to model requests.
 
 ## Check the data
 
@@ -119,8 +150,9 @@ copy to verify that the package includes its sample file.
 The [reference set](evals/datasets/sales.csv) contains 12 development and 8 check
 questions. The calculation tests supply the expected operations and filters for
 all 16 numeric cases. They verify the executor independently of language parsing.
-The four remaining questions describe clarification and refusal behavior for a
-future planner. These checks do not measure LLM accuracy.
+The four remaining questions describe clarification and refusal behavior.
+Planner tests use simulated HTTP responses. These tests do not measure live
+LLM accuracy, cost or latency.
 
 ## Architecture and limits
 
@@ -129,16 +161,14 @@ future planner. These checks do not measure LLM accuracy.
 - [sales.py](src/mini_llm_analytics/sales.py) validates sales fields and normalizes labels.
 - [sample.py](src/mini_llm_analytics/sample.py) sends the bundled CSV through the same checks.
 - [schemas.py](src/mini_llm_analytics/schemas.py) defines the plan and result formats.
+- [planner.py](src/mini_llm_analytics/planner.py) requests and validates a single model decision.
+- [service.py](src/mini_llm_analytics/service.py) routes numeric decisions to the local executor.
 - [executor.py](src/mini_llm_analytics/executor.py) validates plans and calculates results.
 - [app.py](src/mini_llm_analytics/app.py) displays the result and the exact rows used.
 
 The preview executes no generated code. It does not automatically load the original
 tables or PDF. Their provenance has not been verified. Keep them out of demos,
 model requests and shared reports.
-
-The planned query flow is a structured model proposal, local validation and
-a calculation in Python. A valid proposal can still select the wrong filter.
-Future evaluations will check both the proposed operation and the final answer.
 
 ## Legacy experiment
 

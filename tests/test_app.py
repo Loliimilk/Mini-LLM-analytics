@@ -5,6 +5,8 @@ from pathlib import Path
 
 from streamlit.testing.v1 import AppTest
 
+from mini_llm_analytics.schemas import PlannerDecision
+
 ENTRY_POINT = Path(__file__).resolve().parents[1] / "streamlit_app.py"
 
 
@@ -85,3 +87,51 @@ def test_category_and_status_match_visible_rows_and_reset_on_upload():
     assert not app.exception
     assert app.selectbox[0].value == app.radio[0].value == "All"
     assert app.metric[1].value == "120 RUB"
+
+
+def test_ai_mode_requires_configuration(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    for key in ("API_URL", "API_KEY", "MODEL"):
+        monkeypatch.delenv(key, raising=False)
+    app = AppTest.from_file(str(ENTRY_POINT), default_timeout=30).run()
+    app.toggle[0].set_value(True).run()
+    assert not app.exception and not app.metric and not app.button
+    assert ".env.example" in app.info[0].value
+
+
+def test_ask_requires_submission_and_clears_previous_result(monkeypatch):
+    from mini_llm_analytics.planner import PlannerError
+
+    calls = []
+
+    def plan(question, settings):
+        calls.append(question)
+        if len(calls) == 2:
+            raise PlannerError("timeout")
+        return PlannerDecision.model_validate(
+            {"operation": "count", "filters": {"status": "Paid", "category": None}}
+        )
+
+    monkeypatch.setattr("mini_llm_analytics.service.plan_question", plan)
+    monkeypatch.setenv("MODEL", "test")
+    monkeypatch.setenv("API_URL", "http://127.0.0.1:11434/v1")
+    monkeypatch.setenv("API_KEY", "")
+    app = AppTest.from_file(str(ENTRY_POINT), default_timeout=30).run()
+    app.toggle[0].set_value(True).run()
+    assert app.button[0].disabled and not app.metric
+    app.text_input[0].set_value("Count paid deals").run()
+    assert not calls
+    app.button[0].click().run()
+    app.run()
+    assert not app.exception and app.metric[0].value == "86 deals"
+    assert len(calls) == 1
+    app.text_input[0].set_value("Count again").run()
+    assert not app.metric
+    app.button[0].click().run()
+    assert "timed out" in app.error[0].value and not app.metric
+    app.button[0].click().run()
+    assert not app.error and app.metric[0].value == "86 deals"
+    data = b"category,status,amount_rub\nFurniture,Paid,2"
+    app.file_uploader[0].upload("new.csv", data, "text/csv").run()
+    assert not app.exception and not app.metric and not app.text_input[0].value
+    assert len(calls) == 3
