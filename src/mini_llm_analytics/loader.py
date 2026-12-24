@@ -30,6 +30,9 @@ def _delimiter(header: str) -> str:
             continue
         if len(fields) > 1:
             candidates.append(delimiter)
+    if not candidates and "\t" not in header:
+        # A single-column file needs no separator. Still check every record's width.
+        return ","
     if len(candidates) != 1:
         raise DataError("Use either commas or semicolons to separate the CSV header fields.")
     return candidates[0]

@@ -53,9 +53,13 @@ def _amount(value: object, row: int, column: str) -> int:
 
 def load_sales(data: bytes, filename: str) -> pd.DataFrame:
     """Reject the entire input on any invalid row. Never drop a filterable field."""
-    table = read_table(data, filename)
+    return validate_sales(read_table(data, filename))
+
+
+def validate_sales(table: pd.DataFrame) -> pd.DataFrame:
+    """Apply the sales profile without changing the source table."""
     aliases = {alias: key for key, alias in _ALIASES.items()}
-    table.columns = [aliases.get(name.casefold(), name.casefold()) for name in table.columns]
+    table = table.rename(columns=lambda name: aliases.get(name.casefold(), name.casefold()))
     if not table.columns.is_unique:
         raise DataError("Duplicate sales columns. Use only one name for each field.")
     column = amount_column(table)
