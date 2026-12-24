@@ -4,9 +4,9 @@
 contains 100 deals worth 9,538,000 RUB. Only 86 were paid, worth 8,129,000 RUB.
 Including pending and cancelled deals adds 1,409,000 RUB.
 
-Start with the sample or upload one sales table. Select **Paid** to inspect
-the rows behind the total. Manual mode needs no API key. In optional AI mode,
-a model proposes a structured query and Python computes the result locally.
+Start with the sample or upload one sales table. Choose **Explore** to filter
+rows, **Demo** to try preset questions offline or **Ask AI** to submit a
+question to a model. Python computes every numeric result locally.
 
 ## Run locally
 
@@ -23,6 +23,20 @@ Open [the local app](http://127.0.0.1:8501). Switch between **All**, **Paid**,
 **Pending** and **Cancelled**. Both the totals and the visible rows should change.
 Select **Paid** and **Electronics** together. The sample should show 27 deals
 worth 3,111,000 RUB. Open **Calculation details** to inspect the plan and result.
+
+## Try the offline demo
+
+Select **Demo**. You can use this mode without Ollama, API credentials or an
+internet connection after installation. Each question has a handwritten plan.
+The answers are calculated on the current table. No model is called or scored.
+
+1. Select **How much did we sell?** The app asks which deals to include.
+2. Choose **Paid only**. On the sample, inspect 86 matching rows, the filter
+   and the total of 8,129,000 RUB. Open **Calculation details** for the JSON plan.
+3. Select **What was our net profit after taxes?** The app explains which data
+   is missing and withholds a number.
+4. Upload the two-row CSV below and repeat the paid question. The amount
+   changes to 120 RUB. **Download sample CSV** always returns the bundled file.
 
 ## Ask a question with AI
 
@@ -41,7 +55,7 @@ Environment variables take precedence over `.env`. Keep credentials out of Git.
 Check the provider and model shown in the app before using **Ask**. Remote calls
 may incur charges. The manual controls never submit questions.
 
-1. Enable **Ask a question with AI** and enter **What is the total amount of paid deals?**
+1. Select **Ask AI** and enter **What is the total amount of paid deals?**
 2. Click **Ask**. Each question starts a new query without previous filters or history.
 3. Check that the selected status is **Paid**, the category is **All** and the
    sample result is 8,129,000 RUB across 86 deals. Compare with manual mode.
@@ -53,14 +67,16 @@ category or decline unsupported requests. Rephrase ambiguous questions in full.
 
 The SDK can retry a transient failure once. The connection timeout is 5 seconds.
 The read timeout per attempt is 90 seconds locally and 30 seconds remotely.
-Failed or malformed responses show no result. A valid plan can still use the
+Failed or malformed responses show no result. **Retry** sends another request.
+A valid plan can still use the
 wrong filter, so inspect the plan before relying on its answer.
 
 ## Try your own data
 
 Save this example as `sales.csv` in UTF-8 and upload it in the sidebar.
 **All** should show 2 deals worth 145 RUB. **Paid** should show 1 deal worth 120 RUB.
-Clear the upload to return to the sample. Replacing a file resets both filters.
+Clear the upload to return to the sample. Replacing a file resets both filters,
+the selected example and the last AI question and answer.
 
 ```csv
 category,status,amount_rub
@@ -160,6 +176,7 @@ LLM accuracy, cost or latency.
 - [loader.py](src/mini_llm_analytics/loader.py) checks file structure before creating a DataFrame.
 - [sales.py](src/mini_llm_analytics/sales.py) validates sales fields and normalizes labels.
 - [sample.py](src/mini_llm_analytics/sample.py) sends the bundled CSV through the same checks.
+- [demo.py](src/mini_llm_analytics/demo.py) pairs offline questions with preset decisions.
 - [schemas.py](src/mini_llm_analytics/schemas.py) defines the plan and result formats.
 - [planner.py](src/mini_llm_analytics/planner.py) requests and validates a single model decision.
 - [service.py](src/mini_llm_analytics/service.py) routes numeric decisions to the local executor.

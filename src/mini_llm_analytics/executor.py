@@ -6,7 +6,7 @@ from pydantic import ValidationError
 from mini_llm_analytics.schemas import Filters, QueryPlan, QueryResult
 
 
-def _select_deals(sales: pd.DataFrame, filters: Filters) -> pd.DataFrame:
+def select_deals(sales: pd.DataFrame, filters: Filters) -> pd.DataFrame:
     """Apply both filters by equality, with no expression evaluation."""
     selected = sales
     if filters.status is not None:
@@ -41,7 +41,7 @@ def execute_with_rows(
             return QueryResult(status="unknown_category", total_rows=total), None
         return QueryResult(status="invalid_response", total_rows=total), None
 
-    selected = _select_deals(sales, plan.filters)
+    selected = select_deals(sales, plan.filters)
     if selected.empty:
         result = QueryResult(status="no_matching_rows", plan=plan, total_rows=total, matched_rows=0)
         return result, selected

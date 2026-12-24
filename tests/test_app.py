@@ -94,7 +94,7 @@ def test_ai_mode_requires_configuration(monkeypatch, tmp_path):
     for key in ("API_URL", "API_KEY", "MODEL"):
         monkeypatch.delenv(key, raising=False)
     app = AppTest.from_file(str(ENTRY_POINT), default_timeout=30).run()
-    app.toggle[0].set_value(True).run()
+    app.segmented_control[0].set_value("Ask AI").run()
     assert not app.exception and not app.metric and not app.button
     assert ".env.example" in app.info[0].value
 
@@ -117,8 +117,9 @@ def test_ask_requires_submission_and_clears_previous_result(monkeypatch):
     monkeypatch.setenv("API_URL", "http://127.0.0.1:11434/v1")
     monkeypatch.setenv("API_KEY", "")
     app = AppTest.from_file(str(ENTRY_POINT), default_timeout=30).run()
-    app.toggle[0].set_value(True).run()
-    assert app.button[0].disabled and not app.metric
+    app.segmented_control[0].set_value("Ask AI").run()
+    app.button[0].click().run()
+    assert app.info and not app.metric and not calls
     app.text_input[0].set_value("Count paid deals").run()
     assert not calls
     app.button[0].click().run()
@@ -129,9 +130,62 @@ def test_ask_requires_submission_and_clears_previous_result(monkeypatch):
     assert not app.metric
     app.button[0].click().run()
     assert "timed out" in app.error[0].value and not app.metric
+    assert app.button[0].label == "Retry"
     app.button[0].click().run()
     assert not app.error and app.metric[0].value == "86 deals"
     data = b"category,status,amount_rub\nFurniture,Paid,2"
     app.file_uploader[0].upload("new.csv", data, "text/csv").run()
     assert not app.exception and not app.metric and not app.text_input[0].value
     assert len(calls) == 3
+
+
+def test_offline_demo_recalculates_without_credentials_or_model(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    for key in ("API_URL", "API_KEY", "MODEL"):
+        monkeypatch.delenv(key, raising=False)
+
+    def unexpected_call(*args, **kwargs):
+        raise AssertionError("The offline demo must never call a model")
+
+    monkeypatch.setattr("mini_llm_analytics.service.plan_question", unexpected_call)
+    app = AppTest.from_file(str(ENTRY_POINT), default_timeout=30).run()
+    app.segmented_control[0].set_value("Demo").run()
+    assert not app.exception
+    assert any("Offline demo" in c.value for c in app.caption)
+    assert app.metric[0].value == "8,129,000 RUB"
+    assert len(app.dataframe[0].value) == 86
+    app.selectbox[0].set_value("How much did we sell?").run()
+    app.button[1].click().run()
+    assert app.metric[0].value == "9,538,000 RUB"
+    app.selectbox[0].set_value("How much did we sell?").run()
+    app.button[0].click().run()
+    assert app.metric[0].value == "8,129,000 RUB"
+    app.selectbox[0].set_value("How many electronics deals were paid?").run()
+    assert app.metric[0].value == "27 deals"
+    assert set(app.dataframe[0].value["category"]) == {"Electronics"}
+    for question, message in [
+        ("How much did we sell?", "only paid deals"),
+        ("What was our net profit after taxes?", "supports deal counts"),
+        ("How many toy deals were paid?", "Unknown category"),
+    ]:
+        app.selectbox[0].set_value(question).run()
+        assert message in app.info[0].value
+        assert not app.metric and not app.json and not app.dataframe
+
+    data = b"category,status,amount_rub\nFurniture,Paid,80\nFurniture,Pending,35"
+    app.file_uploader[0].upload("new.csv", data, "text/csv").run()
+    assert not app.exception and app.metric[0].value == "80 RUB"
+    app.selectbox[0].set_value("What is the total amount of all deals?").run()
+    assert app.metric[0].value == "115 RUB"
+    app.selectbox[0].set_value("How many electronics deals were paid?").run()
+    assert "No deals" in app.info[0].value and not app.metric
+
+
+def test_reset_empty_filters():
+    app = AppTest.from_file(str(ENTRY_POINT), default_timeout=15).run()
+    app.radio[0].set_value("Cancelled").run()
+    app.selectbox[0].set_value("Sports").run()
+    assert not app.metric and app.info
+    app.button[0].click().run()
+    assert not app.exception and not app.info
+    assert app.metric[0].value == "100 of 100"
