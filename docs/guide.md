@@ -43,7 +43,8 @@ The answers are calculated on the current table. No model is called or scored.
 3. Select **What was our net profit after taxes?** The app explains which data
    is missing and withholds a number.
 4. Choose **What is the average paid amount by category?** to see a chart.
-5. Upload the two-row CSV below and repeat the paid total question. The amount
+5. Select **Use sales profile for uploads**, upload the [two-row CSV](#sales-profile)
+   and repeat the paid total question. The amount
    changes to $120. **Download sample CSV** always returns the bundled file.
 
 ## Ask a question with AI
@@ -80,9 +81,44 @@ A valid plan can still use the wrong filter, so inspect it before relying on its
 
 ## Try your own data
 
+Upload the [vehicle log](../evals/general/vehicles.csv) with **Use sales profile
+for uploads** turned off. The table overview shows four rows and four columns.
+The three distinct values of `vehicle_id` include `001` twice in the original log.
+One repair cost is missing. No currency is supplied. The file alone cannot
+establish what one row represents or which field identifies a vehicle.
+
+The app suggests types locally using the header and all nonblank cells. It
+keeps every column. Blank and whitespace-only cells count as missing. Distinct
+counts exclude blanks. Confirm an identifier to preserve its text, including
+leading zeros. Use **Read as** to correct a suggestion. Previewing values is
+optional and shows up to five nonblank cells from just the selected column.
+
+Try [mixed.csv](../evals/general/mixed.csv). Select `when` and compare
+**Date (DD/MM/YYYY)** with **Date (MM/DD/YYYY)**. The first date could mean
+3 April or 4 March. Check the source convention before applying the type.
+For numbers, choose the example that matches the decimal and grouping
+separators. The app preserves decimal text through conversion. Excel may
+already have rounded values or discarded leading zeros in numeric cells.
+
+Conversions always start from the original cells. A single invalid value
+blocks the change and reports its row. A rejected replacement identifies
+the previous file. A successful replacement starts with fresh suggestions,
+even when the filename is unchanged. **Return to sample** removes the
+active table and upload from the session.
+
+The overview makes no model calls. General calculations and natural-language
+questions for arbitrary tables are outside this version.
+
+## Sales profile
+
+Select **Use sales profile for uploads** in the sidebar to use Explore, Demo
+or Ask AI with your own sales data. The selection applies to subsequent uploads
+until turned off. This profile always validates the original cells independently
+of type choices in the overview.
+
 Save this separate two-row example as `sales.csv` in UTF-8 and upload it in the sidebar.
 **All** should show 2 deals worth $145. **Paid** should show 1 deal worth $120.
-Clear the upload to return to the sample. Replacing a file resets filters,
+Choose **Return to sample** to clear the upload. Replacing a file resets filters,
 measure, grouping, selected example and the last AI question and answer.
 
 ```csv
@@ -103,17 +139,20 @@ not convert currencies.
 
 Headers and labels are case-insensitive. The loader trims surrounding spaces and
 accepts the Russian equivalents used in the original sales table. Column order
-does not matter. Extra columns are read for structural checks and removed before
-display. Each row represents one deal, including repeated rows.
+does not matter. Extra columns stay in the general overview and are omitted
+from the sales results. Each row represents one deal, including repeated rows.
+
+## File requirements
 
 - Use one file up to 5 MiB, 10,000 data rows and 64 columns, with a single header row.
 - CSV accepts UTF-8 with or without a BOM. Use commas or semicolons consistently.
-  Quote fields containing a delimiter. Every row must match the header width.
+  Single-column files use CSV comma quoting rules. Quote fields containing a
+  delimiter. Every row must match the header width.
 - Excel accepts one worksheet. Export values only. XLSX uploads are limited to
   25 MiB of expanded content and reject formula cells. Legacy XLS may contain
   stale cached formula results. Verify the values or export a fresh CSV.
-- If validation fails, the preview shows the issue and withholds the entire
-  result. It never silently drops a malformed record or rounds fractional amounts.
+- If validation fails, the app shows the issue and withholds results for the
+  rejected file. It never silently drops a malformed record or rounds fractional amounts.
   Row numbers count the header as row 1 and a quoted multiline CSV record as one row.
 
 Use trusted files on a local server. The upload goes to the Streamlit process.
@@ -223,6 +262,8 @@ a model, run `uv run --locked pytest tests/test_evaluation.py -k replay`.
 
 - [streamlit_app.py](../streamlit_app.py) starts the preview.
 - [loader.py](../src/mini_llm_analytics/loader.py) checks file structure before creating a DataFrame.
+- [profiler.py](../src/mini_llm_analytics/profiler.py) suggests column types and checks overrides.
+- [profile_view.py](../src/mini_llm_analytics/profile_view.py) keeps the active upload and type choices in the current session.
 - [sales.py](../src/mini_llm_analytics/sales.py) validates sales fields and normalizes labels.
 - [sample.py](../src/mini_llm_analytics/sample.py) sends the bundled CSV through the same checks.
 - [demo.py](../src/mini_llm_analytics/demo.py) pairs offline questions with preset decisions.

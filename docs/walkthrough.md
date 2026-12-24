@@ -54,10 +54,10 @@ mean = Decimal(sum(amounts)) / len(amounts)
 assert mean.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP) == Decimal("1002.93")
 ```
 
-For a quick check with different input, upload the
+For a quick check with different input, select **Use sales profile for uploads** and upload the
 [11-deal file](../evals/datasets/extension_sales.csv). In **Demo**, select
 **What is the total amount of paid deals?** The same plan now matches six
-deals worth $2,045. Remove the upload to restore the sample.
+deals worth $2,045. Choose **Return to sample** to restore the sample.
 
 ## Inspect a real model failure
 

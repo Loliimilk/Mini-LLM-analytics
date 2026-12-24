@@ -1,7 +1,8 @@
 # General table acceptance cases
 
-These synthetic examples define what a future table planner should do. The current
-app still requires a sales table. The existing [sales evaluation](../README.md)
+These synthetic examples define what a future table planner should do. The app
+can inspect general tables locally. Calculations and model queries still require
+the sales profile. The existing [sales evaluation](../README.md)
 and its archived runs are independent of these cases.
 
 ## Reproduce the baseline

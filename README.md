@@ -71,7 +71,12 @@ the question. The [contract](src/mini_llm_analytics/schemas.py) limits the
 [executor](src/mini_llm_analytics/executor.py) to five operations and two
 dimensions. The app never executes model-generated code.
 
-This project supports [one sales schema](docs/guide.md#try-your-own-data).
+Upload a CSV or Excel file to [inspect its columns locally](docs/guide.md#try-your-own-data).
+Try the [vehicle log](evals/general/vehicles.csv) to see how four accident records
+can contain just three distinct vehicle IDs. The general table view supports
+type review and column statistics. Calculations and AI questions still require
+the [sales profile](docs/guide.md#sales-profile).
+
 The separate [legacy experiment](experiments/legacy_agent/README.md) can execute
 generated Python without a sandbox. Keep it out of deployments.
 
