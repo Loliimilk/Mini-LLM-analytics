@@ -32,10 +32,27 @@ class QueryPlan(_StrictModel):
     filters: Filters
 
 
+class PlannerDecision(_StrictModel):
+    """Model output. Only sum and count can become executable plans."""
+
+    operation: Literal["sum", "count", "clarify", "unsupported", "unknown_category"]
+    filters: Filters
+
+
 class QueryResult(_StrictModel):
     """A summary for display or scoring, without any individual records."""
 
-    status: Literal["success", "no_matching_rows", "unknown_category", "invalid_response"]
+    status: Literal[
+        "success",
+        "no_matching_rows",
+        "unknown_category",
+        "invalid_response",
+        "clarification_required",
+        "unsupported",
+        "timeout",
+        "provider_error",
+        "invalid_question",
+    ]
     total_rows: int
     plan: QueryPlan | None = None
     matched_rows: int | None = None
