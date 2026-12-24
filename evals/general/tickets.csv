@@ -1,0 +1,7 @@
+ticket_id,account_id,queue,opened_on,closed_on,work_minutes
+T01,007,Billing,2023-12-31,2024-01-01,30
+T02,007,Access,2024-01-01,2024-01-02,0
+T03,014,Billing,2024-02-29,2024-03-01,45
+T04,014,Access,2024-12-31,2025-01-02,15
+T05,023,Billing,2025-01-01,,
+T06,,Access,2024-09-10,,10

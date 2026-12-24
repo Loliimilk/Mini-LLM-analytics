@@ -1,0 +1,20 @@
+{"id":"s01","table":"sales","question":"What is the total amount of paid deals?","op":"sum","column":"amount_usd","where":{"status":"Paid"},"rows":[1,2,3,6,8,11],"value":2045,"unit":"USD"}
+{"id":"s02","table":"sales","question":"What is the smallest paid Sports deal?","op":"min","column":"amount_usd","where":{"category":"Sports","status":"Paid"},"rows":[1,6,11],"value":0,"unit":"USD"}
+{"id":"s03","table":"sales","question":"How many deals are in each payment status?","op":"count_rows","group_by":"status","rows":[1,2,3,4,5,6,7,8,9,10,11],"value":{"Paid":6,"Pending":3,"Cancelled":2},"unit":"rows"}
+{"id":"s04","table":"sales","question":"How much did we sell?","status":"clarification_required","reason":"payment_scope"}
+{"id":"v01","table":"vehicles","question":"How many accidents were recorded in 2024?","op":"count_rows","where":{"accident_date":{"year":2024}},"rows":[1,2,3],"value":3,"unit":"rows"}
+{"id":"v02","table":"vehicles","question":"How many different vehicles had accidents in 2024?","op":"count_distinct","column":"vehicle_id","where":{"accident_date":{"year":2024}},"rows":[1,2,3],"value":2,"unit":"distinct values"}
+{"id":"v03","table":"vehicles","question":"How many distinct vehicles in this log were sold in 2024?","op":"count_distinct","column":"vehicle_id","where":{"sale_year":2024},"rows":[3,4],"value":2,"unit":"distinct values"}
+{"id":"v04","table":"vehicles","question":"What was the total repair cost for accidents in 2024?","op":"sum","column":"repair_cost","where":{"accident_date":{"year":2024}},"rows":[1,2,3],"value":1200,"unit":null}
+{"id":"v05","table":"vehicles","question":"What is the mean of the recorded repair costs?","op":"average","column":"repair_cost","rows":[1,2,3,4],"excluded":[4],"value":400,"unit":null}
+{"id":"v06","table":"vehicles","question":"What is the total repair cost for accidents in 2025?","op":"sum","column":"repair_cost","where":{"accident_date":{"year":2025}},"rows":[4],"excluded":[4],"status":"no_values"}
+{"id":"v07","table":"vehicles","question":"What was the largest repair cost for accidents in 2023?","op":"max","column":"repair_cost","where":{"accident_date":{"year":2023}},"rows":[],"status":"no_matching_rows"}
+{"id":"v08","table":"vehicles","question":"How many cars in 2024?","status":"clarification_required","reason":"year_basis"}
+{"id":"v09","table":"vehicles","question":"What percentage of all cars sold had accidents?","status":"unsupported","reason":"missing_sales_population"}
+{"id":"u01","table":"unconfirmed","question":"How many different cars are represented?","status":"clarification_required","reason":"vehicle_key"}
+{"id":"u02","table":"unconfirmed","question":"How many rows are in the file?","op":"count_rows","rows":[1,2,3,4],"value":4,"unit":"rows"}
+{"id":"m01","table":"mixed","question":"How many distinct codes are there?","op":"count_distinct","column":"code","rows":[1,2,3],"value":2,"unit":"distinct values"}
+{"id":"m02","table":"mixed","question":"What is the sum of delta?","op":"sum","column":"delta","rows":[1,2,3],"value":0,"unit":null}
+{"id":"m03","table":"mixed","question":"How many observations are from March 2024?","status":"clarification_required","reason":"date_order"}
+{"id":"m04","table":"mixed","question":"What is the average reading?","status":"clarification_required","reason":"mixed_values"}
+{"id":"m05","table":"mixed","question":"What is the smallest delta?","op":"min","column":"delta","rows":[1,2,3],"value":-1.25,"unit":null}

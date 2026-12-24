@@ -1,0 +1,13 @@
+{"id":"i01","table":"incidents","question":"How many unique vehicles were involved in incidents reported during 2024?","op":"count_distinct","column":"registration","where":{"reported_on":{"year":2024}},"rows":[1,2,3],"value":2,"unit":"distinct values"}
+{"id":"i02","table":"incidents","question":"What is the average known expense across all incidents?","op":"average","column":"expense","rows":[1,2,3,4],"excluded":[4],"value":400,"unit":null}
+{"id":"i03","table":"incidents","question":"Of the vehicles listed, how many different ones were sold in 2024?","op":"count_distinct","column":"registration","where":{"sold_in":2024},"rows":[3,4],"value":2,"unit":"distinct values"}
+{"id":"t01","table":"tickets","question":"How many tickets were opened in 2024?","op":"count_rows","where":{"opened_on":{"year":2024}},"rows":[2,3,4,6],"value":4,"unit":"rows"}
+{"id":"t02","table":"tickets","question":"How many tickets were closed during 2024?","op":"count_rows","where":{"closed_on":{"year":2024}},"rows":[1,2,3],"value":3,"unit":"rows"}
+{"id":"t03","table":"tickets","question":"How many tickets are still open?","op":"count_rows","where":{"closed_on":null},"rows":[5,6],"value":2,"unit":"rows"}
+{"id":"t04","table":"tickets","question":"How many distinct known accounts opened tickets in 2024?","op":"count_distinct","column":"account_id","where":{"opened_on":{"year":2024}},"rows":[2,3,4,6],"excluded":[6],"value":2,"unit":"distinct values"}
+{"id":"t05","table":"tickets","question":"How many distinct known accounts appear in each queue?","op":"count_distinct","column":"account_id","group_by":"queue","rows":[1,2,3,4,5,6],"excluded":[6],"value":{"Billing":3,"Access":2},"unit":"distinct values"}
+{"id":"t06","table":"tickets","question":"How many distinct known accounts appear overall?","op":"count_distinct","column":"account_id","rows":[1,2,3,4,5,6],"excluded":[6],"value":3,"unit":"distinct values"}
+{"id":"t07","table":"tickets","question":"What is the mean of the logged work minutes across all tickets?","op":"average","column":"work_minutes","rows":[1,2,3,4,5,6],"excluded":[5],"value":20,"unit":"minutes"}
+{"id":"t08","table":"tickets","question":"What was the highest recorded work time in the Access queue?","op":"max","column":"work_minutes","where":{"queue":"Access"},"rows":[2,4,6],"value":15,"unit":"minutes"}
+{"id":"t09","table":"tickets","question":"How many tickets in 2024?","status":"clarification_required","reason":"ticket_date_basis"}
+{"id":"t10","table":"tickets","question":"What is the average customer satisfaction score?","status":"unsupported","reason":"missing_rating"}
