@@ -104,7 +104,7 @@ def test_ask_requires_submission_and_clears_previous_result(monkeypatch):
 
     calls = []
 
-    def plan(question, settings):
+    def plan(question, settings, *, usage=None):
         calls.append(question)
         if len(calls) == 2:
             raise PlannerError("timeout")

@@ -6,6 +6,7 @@ import httpx
 import pytest
 
 from mini_llm_analytics.config import Settings, load_settings
+from mini_llm_analytics.planner import Usage
 from mini_llm_analytics.sales import load_sales
 from mini_llm_analytics.service import ask_sales
 
@@ -139,7 +140,10 @@ def test_invalid_input_never_reaches_transport(provider, sales, text):
 def test_transient_error_retries_once_and_uses_local_count(provider, sales):
     calls, responses = provider
     responses.extend([httpx.Response(503), completion(PAID.replace("sum", "count"))])
-    result = ask_sales(sales, "How many paid deals?", REMOTE)
+    usage = Usage()
+    result = ask_sales(sales, "How many paid deals?", REMOTE, usage=usage)
+    assert usage.attempts == [503, 200]
+    assert usage.input_tokens is None and usage.output_tokens is None
     assert (result.value, result.unit) == (1, "deals")
     assert len(calls) == 2
     assert calls[0].extensions["timeout"]["read"] == 30
@@ -149,9 +153,22 @@ def test_transient_error_retries_once_and_uses_local_count(provider, sales):
 def test_timeout_has_a_bounded_retry_and_no_answer(provider, sales):
     calls, responses = provider
     responses.extend([httpx.ReadTimeout("private timeout") for _ in range(2)])
-    result = ask_sales(sales, "Test", LOCAL)
+    usage = Usage()
+    result = ask_sales(sales, "Test", LOCAL, usage=usage)
+    assert usage.attempts == [None, None]
     assert len(calls) == 2
     assert result.status == "timeout" and result.value is None
+
+
+def test_invalid_plan_still_consumes_reported_tokens(provider, sales):
+    _, responses = provider
+    body = completion("invalid").json()
+    body["usage"] = {"prompt_tokens": 25, "completion_tokens": 7, "total_tokens": 32}
+    responses.append(httpx.Response(200, json=body))
+    usage = Usage()
+    result = ask_sales(sales, "Test", LOCAL, usage=usage)
+    assert result.status == "invalid_response"
+    assert usage == Usage(attempts=[200], input_tokens=25, output_tokens=7)
 
 
 @pytest.mark.parametrize("status", [401, 403, 400, 307])
