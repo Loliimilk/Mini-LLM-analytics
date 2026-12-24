@@ -18,7 +18,7 @@ The planner never sees the rows, so this does not test schema discovery.
 ## Reproduce a live run
 
 From the repository root, install the locked environment and configure the
-[provider](../README.md#ask-a-question-with-ai). Start your model server first.
+[provider](../docs/guide.md#ask-a-question-with-ai). Start your model server first.
 The evaluation calls the same service as **Ask AI**. The offline demo is not used.
 
 ```sh
