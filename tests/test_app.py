@@ -5,13 +5,14 @@ from pathlib import Path
 
 from streamlit.testing.v1 import AppTest
 
+ENTRY_POINT = Path(__file__).resolve().parents[1] / "streamlit_app.py"
+
 
 def test_local_preview_without_agent(monkeypatch):
     for name in ("API_KEY", "API_URL", "MODEL", "OPENAI_API_KEY"):
         monkeypatch.delenv(name, raising=False)
 
-    entry_point = Path(__file__).resolve().parents[1] / "streamlit_app.py"
-    app = AppTest.from_file(str(entry_point), default_timeout=15).run()
+    app = AppTest.from_file(str(ENTRY_POINT), default_timeout=15).run()
     assert not app.exception
     assert [metric.value for metric in app.metric] == ["100 of 100", "9,538,000 RUB"]
     assert len(app.dataframe[0].value) == 100
@@ -25,3 +26,43 @@ def test_local_preview_without_agent(monkeypatch):
     assert "agent" not in sys.modules
     assert "experiments.legacy_agent.agent" not in sys.modules
     assert "langchain_experimental" not in sys.modules
+
+
+def test_replace_invalid_and_clear_upload_without_stale_results():
+    app = AppTest.from_file(str(ENTRY_POINT), default_timeout=15).run()
+    header = b"category,status,amount_rub,client\n"
+    first = header + b"Furniture,Paid,80,private\nSports,Pending,20,private"
+    app.file_uploader[0].upload("sales.csv", first, "text/csv").run()
+    assert not app.exception
+    assert [metric.value for metric in app.metric] == ["2 of 2", "100 RUB"]
+    assert "client" not in app.dataframe[0].value
+    app.radio[0].set_value("Paid").run()
+    assert app.metric[1].value == "80 RUB"
+
+    replacement = header + b"Clothing,Pending,155,private"
+    app.file_uploader[0].set_value(("sales.csv", replacement, "text/csv")).run()
+    assert not app.exception
+    assert app.radio[0].value == "All"
+    assert [metric.value for metric in app.metric] == ["1 of 1", "155 RUB"]
+    app.radio[0].set_value("Paid").run()
+    assert app.info and not app.metric and not app.dataframe
+
+    broken = header + b"Sports,Paid,private,private"
+    app.file_uploader[0].set_value(("sales.csv", broken, "text/csv")).run()
+    assert not app.exception
+    assert "Row 2: amount_rub" in app.error[0].value
+    assert "private" not in app.error[0].value
+    assert not app.metric and not app.dataframe
+
+    app.file_uploader[0].clear().run()
+    assert not app.error and not app.exception
+    assert app.metric[1].value == "9,538,000 RUB"
+
+
+def test_legacy_excel_displays_formula_warning():
+    data = (Path(__file__).parent / "fixtures" / "sales.xls").read_bytes()
+    app = AppTest.from_file(str(ENTRY_POINT), default_timeout=15).run()
+    app.file_uploader[0].upload("example.xls", data, "application/vnd.ms-excel").run()
+    assert not app.exception
+    assert "stale formula results" in app.warning[0].value
+    assert app.metric[1].value == "145 RUB"

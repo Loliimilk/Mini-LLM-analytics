@@ -4,9 +4,10 @@
 contains 100 deals worth 9,538,000 RUB. Only 86 were paid, worth 8,129,000 RUB.
 Including pending and cancelled deals adds 1,409,000 RUB.
 
-The current app is a local Streamlit preview. Select **Paid** to see the total
-and inspect the rows behind it. The preview needs no credentials and makes no
-model calls. Natural language queries and live model evaluations are planned.
+The current app is a local Streamlit preview. Start with the sample or upload
+one sales table. Select **Paid** to see the total and inspect the rows behind
+it. The preview needs no credentials and makes no model calls. Natural language
+queries and live model evaluations are planned.
 
 ## Run locally
 
@@ -21,6 +22,42 @@ uv run --locked streamlit run streamlit_app.py --server.address=127.0.0.1
 
 Open [the local app](http://127.0.0.1:8501). Switch between **All**, **Paid**,
 **Pending** and **Cancelled**. Both the totals and the visible rows should change.
+
+## Try your own data
+
+Save this example as `sales.csv` in UTF-8 and upload it in the sidebar.
+**All** should show 2 deals worth 145 RUB. **Paid** should show 1 deal worth 120 RUB.
+Clear the upload to return to the sample. Replacing a file resets the status filter.
+
+```csv
+category,status,amount_rub
+Sports,Paid,120
+Furniture,Pending,25
+```
+
+| Required column | Accepted values |
+| --- | --- |
+| `category` | Clothing, Electronics, Furniture, Home appliances, Sports |
+| `status` | Paid, Pending, Cancelled |
+| `amount_rub` | Whole rubles from 0 to 999,999,999,999,999. Use plain digits in text fields. |
+
+Headers and labels are case-insensitive. The loader trims surrounding spaces and
+accepts the Russian equivalents used in the original sales table. Column order
+does not matter. Extra columns are read for structural checks and removed before
+display. Each row represents one deal, including repeated rows.
+
+- Use one file up to 5 MiB, 10,000 data rows and 64 columns, with a single header row.
+- CSV accepts UTF-8 with or without a BOM. Use commas or semicolons consistently.
+  Quote fields containing a delimiter. Every row must match the header width.
+- Excel accepts one worksheet. Export values only. XLSX uploads are limited to
+  25 MiB of expanded content and reject formula cells. Legacy XLS may contain
+  stale cached formula results. Verify the values or export a fresh CSV.
+- If validation fails, the preview shows the issue and withholds the entire
+  result. It never silently drops a malformed record or rounds fractional rubles.
+  Row numbers count the header as row 1 and a quoted multiline CSV record as one row.
+
+Use trusted files on a local server. The upload goes to the Streamlit process.
+The app does not save it to disk or send its contents to an LLM.
 
 ## Check the data
 
@@ -48,19 +85,22 @@ uv run --locked ruff format --check .
 uv run --locked pytest --cov=mini_llm_analytics --cov-report=term-missing
 ```
 
-The tests check the sample schema, status totals, independent reads and Streamlit
-filter behavior without an API key. [CI](.github/workflows/ci.yml) installs a
-non-editable copy to verify that the package includes its sample file.
+Tests cover CSV quoting, malformed rows, both Excel formats, sales validation,
+reference totals and file replacement in Streamlit. The tiny XLS fixture contains
+the two synthetic deals above. [CI](.github/workflows/ci.yml) installs a non-editable
+copy to verify that the package includes its sample file.
 
 ## Architecture and limits
 
 - [streamlit_app.py](streamlit_app.py) starts the preview.
-- [sample.py](src/mini_llm_analytics/sample.py) reads the bundled CSV using pandas.
+- [loader.py](src/mini_llm_analytics/loader.py) checks file structure before creating a DataFrame.
+- [sales.py](src/mini_llm_analytics/sales.py) validates sales fields and normalizes labels.
+- [sample.py](src/mini_llm_analytics/sample.py) sends the bundled CSV through the same checks.
 - [app.py](src/mini_llm_analytics/app.py) filters rows and displays the result.
 
-The preview accepts no uploads and executes no generated code. It does not read
-the original tables or require the original PDF. Their provenance has not been
-verified. Keep them out of demos, model requests and shared reports.
+The preview executes no generated code. It does not automatically load the original
+tables or PDF. Their provenance has not been verified. Keep them out of demos,
+model requests and shared reports.
 
 The planned query flow is a structured model proposal, local validation and
 a calculation in Python. A valid proposal can still select the wrong filter.
