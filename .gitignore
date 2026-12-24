@@ -20,6 +20,8 @@ dist/
 
 # Private datasets, local runs and experimental charts
 /data/
+/Tables/
+/пример работы программы.pdf
 /evals/runs/
 temp_chart_*.png
 experiments/legacy_agent/charts/*.png
