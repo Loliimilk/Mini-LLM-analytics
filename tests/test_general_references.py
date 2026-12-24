@@ -11,7 +11,9 @@ import pytest
 
 from mini_llm_analytics.executor import execute_query
 from mini_llm_analytics.loader import read_table
+from mini_llm_analytics.profiler import Reading, profile_table
 from mini_llm_analytics.sales import load_sales
+from mini_llm_analytics.table_executor import execute_table
 
 ROOT = Path("evals/general")
 PROFILES = json.loads((ROOT / "profiles.json").read_text(encoding="utf-8"))
@@ -122,6 +124,60 @@ def test_existing_sales_executor_matches_the_numeric_references():
         assert result.matched_rows == len(case["rows"])
         assert result.unit == ("deals" if case["unit"] == "rows" else case["unit"])
         assert (result.groups if plan["group_by"] else result.value) == case["value"]
+
+
+def _fixture_table(profile):
+    """Apply the fixture owner's declared roles independently of type suggestions."""
+    path = ROOT / profile["file"]
+    table = profile_table(read_table(path.read_bytes(), path.name))
+    for column in table.columns:
+        kind = profile["columns"][column.name]
+        reading = next(option for option in Reading if option.kind == kind)
+        table = table.with_reading(column.id, reading)
+        if column.name in profile["units"]:
+            table = table.with_unit(column.id, profile["units"][column.name])
+    return table
+
+
+def _manual_filters(case, ids):
+    for key, value in case.get("where", {}).items():
+        if value is None:
+            yield {"column": ids[key], "operator": "is_missing"}
+        elif isinstance(value, dict):
+            year = value["year"]
+            yield {"column": ids[key], "operator": "gte", "value": f"{year}-01-01"}
+            yield {"column": ids[key], "operator": "lt", "value": f"{year + 1}-01-01"}
+        else:
+            yield {"column": ids[key], "operator": "eq", "value": value}
+
+
+@pytest.mark.parametrize(
+    "case",
+    [case for cases in CASES.values() for case in cases if "op" in case],
+    ids=lambda case: case["id"],
+)
+def test_table_executor_against_handwritten_answers(case):
+    table = _fixture_table(PROFILES[case["table"]])
+    ids = {c.name: c.id for c in table.columns}
+    proposal = {
+        "revision": table.revision,
+        "operation": case["op"],
+        "column": ids.get(case.get("column")),
+        "filters": list(_manual_filters(case, ids)),
+        "group_by": {"column": ids[case["group_by"]]} if "group_by" in case else None,
+    }
+    answer = execute_table(table, proposal)
+    assert answer.status == case.get("status", "success")
+    assert answer.total_rows == len(table.raw)
+    assert list(answer.row_numbers) == case["rows"]
+    assert list(answer.excluded_rows) == case.get("excluded", [])
+    assert answer.contributing_rows == len(case["rows"]) - len(case.get("excluded", []))
+    assert answer.unit == case.get("unit")
+    if "group_by" in case:
+        assert {group.key: group.value for group in answer.groups} == case["value"]
+    else:
+        assert answer.value == case.get("value")
+        assert not answer.groups
 
 
 def matches(cell, condition, role):
