@@ -1,5 +1,7 @@
 """Explore sales manually, with a preset decision or with a live model."""
 
+from decimal import Decimal
+
 import pandas as pd
 import streamlit as st
 
@@ -22,6 +24,20 @@ MESSAGES = {
     "provider_error": "Model request failed. Check your provider settings and retry.",
 }
 ERRORS = {"invalid_response", "timeout", "provider_error"}
+LABELS = {
+    "sum": "Total deal amount",
+    "count": "Number of deals",
+    "average": "Average deal amount",
+    "min": "Minimum deal amount",
+    "max": "Maximum deal amount",
+}
+EXPLANATIONS = {
+    "sum": "Python adds the amount in whole rubles for each matching deal.",
+    "count": "Python counts each matching row as one deal.",
+    "average": "Python divides the sum by the deal count and rounds half up to two decimals.",
+    "min": "Python selects the smallest matching amount, including zero.",
+    "max": "Python selects the largest matching amount.",
+}
 
 
 def _clear_answer() -> None:
@@ -36,6 +52,8 @@ def _reset_filters() -> None:
 def _reset_source() -> None:
     _clear_answer()
     _reset_filters()
+    st.session_state.pop("operation", None)
+    st.session_state.pop("group_by", None)
     st.session_state.pop("question", None)
     st.session_state.pop("example", None)
 
@@ -85,6 +103,35 @@ def _source() -> pd.DataFrame | None:
     return sales
 
 
+def _show_groups(result: QueryResult, label: str) -> None:
+    dimension = result.plan.group_by.capitalize()
+    measure = "Deals" if result.unit == "deals" else "Amount (RUB)"
+    st.subheader(f"{label} by {dimension.lower()}")
+    chart, table = st.columns([3, 2])
+    groups = sorted(result.groups.items(), key=lambda pair: Decimal(pair[1]), reverse=True)
+    data = pd.DataFrame(
+        {
+            dimension: [name for name, _ in groups],
+            measure: [float(value) for _, value in groups],
+        }
+    )
+    chart.bar_chart(
+        data,
+        x=dimension,
+        y=measure,
+        horizontal=True,
+        sort=False,
+        color="#006c60",
+        height=100 + 34 * len(groups),
+    )
+    # Keep the exact amounts beside the chart, even beyond JavaScript integer precision.
+    table.table(
+        {dimension: data[dimension], measure: [f"{Decimal(v):,}" for _, v in groups]},
+        hide_index=True,
+        border="horizontal",
+    )
+
+
 def _show_result(
     sales: pd.DataFrame, result: QueryResult, *, selected: pd.DataFrame | None = None
 ) -> None:
@@ -92,30 +139,42 @@ def _show_result(
     if result.status != "success":
         notify = st.error if result.status in ERRORS else st.info
         notify(MESSAGES[result.status])
-        if manual and result.status == "no_matching_rows":
-            st.button("Reset filters", on_click=_reset_filters)
+        if result.status == "no_matching_rows":
+            if manual:
+                st.button("Reset filters", on_click=_reset_filters)
+            else:
+                filters = result.plan.filters
+                st.caption(
+                    f"Check the selected filters · Status: {filters.status or 'All'} · "
+                    f"Category: {filters.category or 'All'}"
+                )
+                with st.expander("Calculation details"):
+                    st.json(result.model_dump())
         return
 
     filters = result.plan.filters
-    if manual:
+    label = LABELS[result.plan.operation]
+    if result.groups:
+        _show_groups(result, label)
+    elif manual and result.plan.operation != "count":
         count, amount = st.columns(2)
         count.metric("Matching deals", f"{result.matched_rows:,} of {result.total_rows:,}")
-        amount.metric("Total deal amount", f"{result.value:,} RUB")
+        amount.metric(label, f"{Decimal(result.value):,} RUB")
     else:
-        label = "Total deal amount" if result.unit == "RUB" else "Number of deals"
         unit = "deal" if result.unit == "deals" and result.value == 1 else result.unit
-        st.metric(label, f"{result.value:,} {unit}")
+        st.metric(label, f"{Decimal(result.value):,} {unit}")
+    if not manual or result.groups or result.plan.operation == "count":
         st.caption(
             f"{result.matched_rows:,} of {result.total_rows:,} deals · "
             f"Status: {filters.status or 'All'} · Category: {filters.category or 'All'}"
         )
+    if not manual:
         selected = select_deals(sales, filters)
 
     with st.expander("Calculation details"):
-        if result.plan.operation == "sum":
-            st.write("Python adds the amount in whole rubles for each matching deal.")
-        else:
-            st.write("Python counts each matching row as one deal.")
+        if result.groups:
+            st.write("Filters apply first. Each bar uses only the matching deals in that group.")
+        st.write(EXPLANATIONS[result.plan.operation])
         st.json(result.model_dump())
     st.subheader("Matching rows")
     st.dataframe(
@@ -156,7 +215,7 @@ def _ask(sales: pd.DataFrame) -> None:
         if not question.strip():
             st.info(MESSAGES["invalid_question"])
             return
-        with st.spinner("Waiting for the model to choose filters..."):
+        with st.spinner("Waiting for the model to plan the calculation..."):
             st.session_state.answer = ask_sales(sales, question, settings)
         st.rerun()
     if previous is not None:
@@ -186,10 +245,14 @@ def _explore(sales: pd.DataFrame) -> None:
     left, right = st.columns([3, 2], vertical_alignment="bottom")
     status = left.radio("Deal status", ["All", *STATUSES], horizontal=True, key="deal_status")
     category = right.selectbox("Category", ["All", *CATEGORIES], key="deal_category")
+    left, right = st.columns([3, 2])
+    operation = left.selectbox("Measure", list(LABELS), format_func=LABELS.get, key="operation")
+    group = right.selectbox("Group by", ["None", "Category", "Status"], key="group_by")
     result, selected = execute_with_rows(
         sales,
         {
-            "operation": "sum",
+            "operation": operation,
+            "group_by": None if group == "None" else group.lower(),
             "filters": {
                 "status": None if status == "All" else status,
                 "category": None if category == "All" else category,

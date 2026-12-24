@@ -193,3 +193,71 @@ def test_reset_empty_filters():
     app.button[0].click().run()
     assert not app.exception and not app.info
     assert app.metric[0].value == "100 of 100"
+
+
+def test_ai_exposes_wrong_filter_even_when_no_rows_match(monkeypatch):
+    # Reproduce the valid but unrelated category chosen for extension case 39.
+    decision = PlannerDecision.model_validate(
+        {
+            "operation": "count",
+            "filters": {"status": "Paid", "category": "Clothing"},
+            "group_by": None,
+        }
+    )
+    monkeypatch.setattr("mini_llm_analytics.service.plan_question", lambda *a, **kw: decision)
+    monkeypatch.setenv("MODEL", "fixture")
+    monkeypatch.setenv("API_URL", "http://127.0.0.1:11434/v1")
+    monkeypatch.setenv("API_KEY", "")
+    app = AppTest.from_file(str(ENTRY_POINT), default_timeout=30).run()
+    data = (ENTRY_POINT.parent / "evals/datasets/extension_sales.csv").read_bytes()
+    app.file_uploader[0].upload("sales.csv", data, "text/csv").run()
+    app.segmented_control[0].set_value("Ask AI").run()
+    app.text_input[0].set_value("How many paid deals were in the Books category?").run()
+    app.button[0].click().run()
+    assert not app.exception and not app.metric and not app.table
+    assert "No deals" in app.info[0].value
+    assert app.json and any("Status: Paid · Category: Clothing" in c.value for c in app.caption)
+
+
+def test_explore_chart_uses_filtered_rows_and_clears_on_replacement():
+    app = AppTest.from_file(str(ENTRY_POINT), default_timeout=30).run()
+    app.radio[0].set_value("Paid").run()
+    app.selectbox(key="operation").set_value("average").run()
+    assert app.metric[1].value == "94,523.26 RUB"
+    app.selectbox(key="group_by").set_value("Category").run()
+    assert not app.exception and not app.metric
+    assert len(app.get("vega_lite_chart")) == 1
+    amounts = app.table[0].value.set_index("Category")["Amount (RUB)"].to_dict()
+    assert amounts["Electronics"] == "115,222.22"
+    assert len(amounts) == 5 and len(app.dataframe[0].value) == 86
+    app.radio[0].set_value("Cancelled").run()
+    app.selectbox(key="deal_category").set_value("Sports").run()
+    assert app.info and not app.table and not app.get("vega_lite_chart")
+    data = b"category,status,amount_rub\nFurniture,Paid,2"
+    app.file_uploader[0].upload("new.csv", data, "text/csv").run()
+    assert not app.exception and not app.table
+    assert app.metric[1].value == "2 RUB"
+    assert app.selectbox(key="group_by").value == "None"
+    assert app.selectbox(key="operation").value == "sum"
+
+
+def test_demo_and_manual_count_use_current_file():
+    app = AppTest.from_file(str(ENTRY_POINT), default_timeout=30).run()
+    data = b"category,status,amount_rub\nSports,Paid,1\nSports,Paid,2\nFurniture,Pending,4"
+    app.file_uploader[0].upload("new.csv", data, "text/csv").run()
+    app.selectbox(key="operation").set_value("count").run()
+    assert len(app.metric) == 1 and app.metric[0].value == "3 deals"
+    app.selectbox(key="group_by").set_value("Status").run()
+    assert app.table[0].value.set_index("Status")["Deals"].to_dict() == {
+        "Paid": "2",
+        "Pending": "1",
+    }
+    app.segmented_control[0].set_value("Demo").run()
+    app.selectbox(key="example").set_value("What is the average paid amount by category?").run()
+    assert not app.exception and len(app.get("vega_lite_chart")) == 1
+    assert app.table[0].value.to_dict("records") == [{"Category": "Sports", "Amount (RUB)": "1.50"}]
+    app.selectbox(key="example").set_value(
+        "What is the largest deal amount across all deals?"
+    ).run()
+    assert not app.table and not app.get("vega_lite_chart")
+    assert app.metric[0].value == "4 RUB"
