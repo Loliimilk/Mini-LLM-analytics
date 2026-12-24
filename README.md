@@ -67,15 +67,19 @@ flowchart LR
 
 The [planner](src/mini_llm_analytics/planner.py) sends the question, instructions
 and a fixed schema. Uploaded rows stay in the app. Keep sensitive details out of
-the question. The [contract](src/mini_llm_analytics/schemas.py) limits the
-[executor](src/mini_llm_analytics/executor.py) to five operations and two
-dimensions. The app never executes model-generated code.
+the question. The [sales contract](src/mini_llm_analytics/schemas.py) allows
+five operations and two dimensions. The app never executes model-generated code.
 
 Upload a CSV or Excel file to [inspect its columns locally](docs/guide.md#try-your-own-data).
 Try the [vehicle log](evals/general/vehicles.csv) to see how four accident records
 can contain just three distinct vehicle IDs. The general table view supports
-type review and column statistics. Calculations and AI questions still require
-the [sales profile](docs/guide.md#sales-profile).
+type review and column statistics. The Streamlit calculation controls and AI
+questions still require the [sales profile](docs/guide.md#sales-profile).
+
+The [general Python API](docs/table-queries.md) can filter and aggregate other
+tables offline. In the vehicle log, two vehicles had accidents in 2024 and two
+were sold in 2024. The counts agree but the vehicles differ. The example checks
+which rows each filter actually selected.
 
 The separate [legacy experiment](experiments/legacy_agent/README.md) can execute
 generated Python without a sandbox. Keep it out of deployments.

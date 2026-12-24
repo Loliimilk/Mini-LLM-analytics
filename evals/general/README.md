@@ -1,8 +1,9 @@
 # General table acceptance cases
 
 These synthetic examples define what a future table planner should do. The app
-can inspect general tables locally. Calculations and model queries still require
-the sales profile. The existing [sales evaluation](../README.md)
+can inspect general tables locally. The [Python API](../../docs/table-queries.md)
+executes manual plans. The live planner still requires the sales profile.
+The existing [sales evaluation](../README.md)
 and its archived runs are independent of these cases.
 
 ## Reproduce the baseline
@@ -24,7 +25,11 @@ uv run --locked ruff format --check .
 The [reference tests](../../tests/test_general_references.py) check hand-written
 answers using CSV records, calendar dates and decimal arithmetic. They also verify
 that the raw loader preserves the cells and compare the three numeric sales cases
-with the existing executor. No inference takes place. Passing these tests says
+with the sales API. For all 25 executable cases the tests translate the fixture
+conditions into manual plans, then compare the shared executor's results,
+selected rows and exclusions with the references. The other eight cases define
+clarifications and refusals for future planner evaluation. No inference takes
+place. Passing these tests says
 nothing about model accuracy, latency or cost.
 
 ## Use the splits

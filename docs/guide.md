@@ -106,8 +106,9 @@ the previous file. A successful replacement starts with fresh suggestions,
 even when the filename is unchanged. **Return to sample** removes the
 active table and upload from the session.
 
-The overview makes no model calls. General calculations and natural-language
-questions for arbitrary tables are outside this version.
+The overview makes no model calls. Use the [Python API](table-queries.md)
+to calculate results on other tables. The current Streamlit calculation
+controls and natural-language questions are limited to sales.
 
 ## Sales profile
 
@@ -203,7 +204,7 @@ Average amounts use decimal arithmetic and round half up to the nearest
 cent for USD. JSON preserves the two decimal places as a string. All other results
 use integers. A grouped result stores one number per label in `groups`.
 
-The executor accepts no custom column or expression. It returns `invalid_response`
+The sales API accepts no custom column or expression. It returns `invalid_response`
 for missing required keys or extra fields. A direct plan with an unlisted category
 such as Toys gives `unknown_category`. A live model response containing a category
 outside its schema fails earlier as `invalid_response`. The model can also return
@@ -270,7 +271,8 @@ a model, run `uv run --locked pytest tests/test_evaluation.py -k replay`.
 - [schemas.py](../src/mini_llm_analytics/schemas.py) defines the plan and result formats.
 - [planner.py](../src/mini_llm_analytics/planner.py) requests and validates a single model decision.
 - [service.py](../src/mini_llm_analytics/service.py) routes numeric decisions to the local executor.
-- [executor.py](../src/mini_llm_analytics/executor.py) validates plans and calculates results.
+- [executor.py](../src/mini_llm_analytics/executor.py) adapts the sales API to the shared executor.
+- [table_executor.py](../src/mini_llm_analytics/table_executor.py) validates typed filters, selects rows and calculates results.
 - [evaluation.py](../src/mini_llm_analytics/evaluation.py) measures and scores live answers.
 - [app.py](../src/mini_llm_analytics/app.py) displays the result and the exact rows used.
 
