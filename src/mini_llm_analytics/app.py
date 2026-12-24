@@ -8,8 +8,9 @@ import streamlit as st
 from mini_llm_analytics.config import load_settings
 from mini_llm_analytics.demo import ALL_TOTAL, EXAMPLES, PAID_TOTAL
 from mini_llm_analytics.executor import execute_with_rows, select_deals
-from mini_llm_analytics.loader import MAX_COLUMNS, MAX_FILE_MIB, MAX_ROWS, DataError
-from mini_llm_analytics.sales import AMOUNT_UNITS, CATEGORIES, STATUSES, amount_column, load_sales
+from mini_llm_analytics.loader import MAX_COLUMNS, MAX_FILE_MIB, MAX_ROWS
+from mini_llm_analytics.profile_view import open_upload, show_profile
+from mini_llm_analytics.sales import AMOUNT_UNITS, CATEGORIES, STATUSES, amount_column
 from mini_llm_analytics.sample import load_sample, sample_bytes
 from mini_llm_analytics.schemas import QueryResult
 
@@ -58,22 +59,56 @@ def _reset_source() -> None:
     st.session_state.pop("example", None)
 
 
+def _receive_file(key: str) -> None:
+    # The browser can clear the widget while a replacement is still transferring.
+    # Only an explicit return to the sample should discard the active table.
+    upload = st.session_state.get(key)
+    if upload is not None:
+        st.session_state.selected_file = upload
+        _reset_source()
+
+
+def _return_to_sample() -> None:
+    st.session_state.pop("selected_file", None)
+    st.session_state.pop("active_file", None)
+    _reset_source()
+
+
 def _source() -> pd.DataFrame | None:
+    upload = st.session_state.get("selected_file")
+    key = f"upload_{upload.file_id}" if upload is not None else "upload_first"
     with st.sidebar:
         st.subheader("Mini-LLM Analytics")
-        st.caption("Upload a sales file to replace the sample.")
-        upload = st.file_uploader(
-            "Upload a sales file",
+        st.caption("Upload a table to inspect its columns.")
+        use_sales = st.checkbox(
+            "Use sales profile for uploads",
+            key="use_sales",
+            on_change=_reset_source,
+            help="Enable sales calculations for a file with category, status and amount.",
+        )
+        st.file_uploader(
+            "Replace file" if upload is not None else "Upload a table",
             type=["csv", "xlsx", "xls"],
             max_upload_size=MAX_FILE_MIB,
-            on_change=_reset_source,
-            label_visibility="collapsed",
+            key=key,
+            on_change=_receive_file,
+            args=(key,),
+            label_visibility="visible" if upload is not None else "collapsed",
         )
+        if upload is not None:
+            st.button(
+                "Return to sample",
+                key="return_to_sample",
+                on_click=_return_to_sample,
+                width="stretch",
+            )
         with st.expander("File requirements"):
+            st.write(f"Use up to {MAX_ROWS:,} rows and {MAX_COLUMNS} columns.")
+            st.write("Use UTF-8 CSV or a single Excel sheet. Paste values only.")
+            st.write("Give each column a unique, non-empty name.")
+            st.write("**Sales profile only**")
             st.write("Include category, status and amount_usd for US dollars.")
             st.write("Legacy files can use amount_rub instead. Use one currency per file.")
-            st.write(f"Use up to {MAX_ROWS:,} deals and {MAX_COLUMNS} columns.")
-            st.write("Use UTF-8 CSV or a single Excel sheet. Paste values only.")
             st.write(f"Categories: {', '.join(CATEGORIES)}.")
             st.write(f"Statuses: {', '.join(STATUSES)}.")
             st.write("Use non-negative whole amounts. Use digits only.")
@@ -85,16 +120,23 @@ def _source() -> pd.DataFrame | None:
             on_click="ignore",
             width="stretch",
         )
-        if upload is not None:
-            st.caption("Remove the upload to return to the sample.")
-    if upload is not None and upload.name.lower().endswith(".xls"):
-        st.warning("XLS may contain stale formula results. Verify the values before using totals.")
-    try:
-        sales = load_sample() if upload is None else load_sales(upload.getvalue(), upload.name)
-    except DataError as error:
-        st.error(str(error))
-        st.write("Replace the file or remove it in the sidebar to return to the sample.")
-        return None
+    if upload is None:
+        sales = load_sample()
+    else:
+        current = open_upload(upload, use_sales)
+        if current is None:
+            return None
+        st.text(current.name)
+        if current.name.lower().endswith(".xls"):
+            st.warning(
+                "XLS may contain stale formula results. Verify the values before using totals."
+            )
+        if not use_sales:
+            show_profile(current)
+            return None
+        sales = current.sales
+        st.caption("Sales calculations use the original category, status and amount fields.")
+    st.title("Sales overview")
     source = "Sample data" if upload is None else "Uploaded data"
     categories = sales["category"].nunique()
     st.caption(
@@ -275,7 +317,7 @@ def _explore(sales: pd.DataFrame) -> None:
 
 
 def main() -> None:
-    st.set_page_config(page_title="Sales overview | Mini-LLM Analytics", layout="wide")
+    st.set_page_config(page_title="Mini-LLM Analytics", layout="wide")
     st.html("""
         <style>
         .stMainBlockContainer {max-width: 64rem; padding-top: 4.5rem;}
@@ -291,7 +333,6 @@ def main() -> None:
         }
         </style>
     """)
-    st.title("Sales overview")
     sales = _source()
     if sales is None:
         return

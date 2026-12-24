@@ -32,6 +32,7 @@ def test_local_preview_without_agent(monkeypatch):
 
 def test_replace_invalid_and_clear_upload_without_stale_results():
     app = AppTest.from_file(str(ENTRY_POINT), default_timeout=15).run()
+    app.checkbox(key="use_sales").check().run()
     header = b"category,status,amount_rub,client\n"
     first = header + b"Furniture,Paid,80,private\nSports,Pending,20,private"
     app.file_uploader[0].upload("sales.csv", first, "text/csv").run()
@@ -56,7 +57,7 @@ def test_replace_invalid_and_clear_upload_without_stale_results():
     assert "private" not in app.error[0].value
     assert not app.metric and not app.dataframe
 
-    app.file_uploader[0].clear().run()
+    app.button(key="return_to_sample").click().run()
     assert not app.error and not app.exception
     assert app.metric[1].value == "$84,099"
 
@@ -64,6 +65,7 @@ def test_replace_invalid_and_clear_upload_without_stale_results():
 def test_legacy_excel_displays_formula_warning():
     data = (Path(__file__).parent / "fixtures" / "sales.xls").read_bytes()
     app = AppTest.from_file(str(ENTRY_POINT), default_timeout=15).run()
+    app.checkbox(key="use_sales").check().run()
     app.file_uploader[0].upload("example.xls", data, "application/vnd.ms-excel").run()
     assert not app.exception
     assert "stale formula results" in app.warning[0].value
@@ -72,6 +74,7 @@ def test_legacy_excel_displays_formula_warning():
 
 def test_currency_follows_replacement_even_with_the_same_filename():
     app = AppTest.from_file(str(ENTRY_POINT), default_timeout=30).run()
+    app.checkbox(key="use_sales").check().run()
     upload = b"category,status,amount_usd\nSports,Paid,50"
     for column, expected in [(b"amount_rub", "50 RUB"), (b"amount_usd", "$50")]:
         data = upload.replace(b"amount_usd", column)
@@ -82,6 +85,7 @@ def test_currency_follows_replacement_even_with_the_same_filename():
 
 def test_category_and_status_match_visible_rows_and_reset_on_upload():
     app = AppTest.from_file(str(ENTRY_POINT), default_timeout=15).run()
+    app.checkbox(key="use_sales").check().run()
     app.radio[0].set_value("Paid").run()
     app.selectbox[0].set_value("Electronics").run()
     assert not app.exception
@@ -131,6 +135,7 @@ def test_ask_requires_submission_and_clears_previous_result(monkeypatch):
     monkeypatch.setenv("API_URL", "http://127.0.0.1:11434/v1")
     monkeypatch.setenv("API_KEY", "")
     app = AppTest.from_file(str(ENTRY_POINT), default_timeout=30).run()
+    app.checkbox(key="use_sales").check().run()
     app.segmented_control[0].set_value("Ask AI").run()
     app.button[0].click().run()
     assert app.info and not app.metric and not calls
@@ -163,6 +168,7 @@ def test_offline_demo_recalculates_without_credentials_or_model(monkeypatch, tmp
 
     monkeypatch.setattr("mini_llm_analytics.service.plan_question", unexpected_call)
     app = AppTest.from_file(str(ENTRY_POINT), default_timeout=30).run()
+    app.checkbox(key="use_sales").check().run()
     app.segmented_control[0].set_value("Demo").run()
     assert not app.exception
     assert any("Offline demo" in c.value for c in app.caption)
@@ -219,6 +225,7 @@ def test_ai_exposes_wrong_filter_even_when_no_rows_match(monkeypatch):
     monkeypatch.setenv("API_URL", "http://127.0.0.1:11434/v1")
     monkeypatch.setenv("API_KEY", "")
     app = AppTest.from_file(str(ENTRY_POINT), default_timeout=30).run()
+    app.checkbox(key="use_sales").check().run()
     data = (ENTRY_POINT.parent / "evals/datasets/extension_sales.csv").read_bytes()
     app.file_uploader[0].upload("sales.csv", data, "text/csv").run()
     app.segmented_control[0].set_value("Ask AI").run()
@@ -231,6 +238,7 @@ def test_ai_exposes_wrong_filter_even_when_no_rows_match(monkeypatch):
 
 def test_explore_chart_uses_filtered_rows_and_clears_on_replacement():
     app = AppTest.from_file(str(ENTRY_POINT), default_timeout=30).run()
+    app.checkbox(key="use_sales").check().run()
     app.radio[0].set_value("Paid").run()
     app.selectbox(key="operation").set_value("average").run()
     assert app.metric[1].value == "$808.36"
@@ -253,6 +261,7 @@ def test_explore_chart_uses_filtered_rows_and_clears_on_replacement():
 
 def test_demo_and_manual_count_use_current_file():
     app = AppTest.from_file(str(ENTRY_POINT), default_timeout=30).run()
+    app.checkbox(key="use_sales").check().run()
     data = b"category,status,amount_rub\nSports,Paid,1\nSports,Paid,2\nFurniture,Pending,4"
     app.file_uploader[0].upload("new.csv", data, "text/csv").run()
     app.selectbox(key="operation").set_value("count").run()
