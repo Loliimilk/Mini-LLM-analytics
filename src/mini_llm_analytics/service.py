@@ -5,7 +5,7 @@ import pandas as pd
 from mini_llm_analytics.config import Settings
 from mini_llm_analytics.executor import execute_query
 from mini_llm_analytics.planner import PlannerError, Usage, plan_question
-from mini_llm_analytics.schemas import PlannerDecision, QueryPlan, QueryResult
+from mini_llm_analytics.schemas import PlannerDecision, QueryResult
 
 
 def ask_sales(
@@ -21,7 +21,6 @@ def ask_sales(
 def resolve_decision(sales: pd.DataFrame, decision: PlannerDecision) -> QueryResult:
     """Apply the same rules to a model response and a preset demo decision."""
     if decision.operation not in ("clarify", "unsupported", "unknown_category"):
-        plan = QueryPlan.model_validate(decision.model_dump())
-        return execute_query(sales, plan)
+        return execute_query(sales, decision.model_dump())
     status = "clarification_required" if decision.operation == "clarify" else decision.operation
     return QueryResult(status=status, total_rows=len(sales))
