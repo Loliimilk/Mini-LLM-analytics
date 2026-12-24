@@ -15,6 +15,18 @@ amounts include zero and group sizes differ. All 40 public cases use the
 same sales vocabulary. A second table tests recalculation with new rows.
 The planner never sees the rows, so this does not test schema discovery.
 
+## Verify the archived results offline
+
+After installation, run `uv run --locked pytest tests/test_evaluation.py -k replay`.
+The tests check the saved prompt, question set and sales file against each
+manifest. For each executable plan they compare a fresh local calculation with
+the recorded result, including row counts and empty selections. They also
+recompute the scores and summaries for all six runs.
+
+Replaying the wrong filter can reproduce the wrong answer exactly. The reference
+questions still determine whether the answer earns credit. Replay does not call
+a model or measure new latency. Several runs reuse the same questions.
+
 ## Reproduce a live run
 
 From the repository root, install the locked environment and configure the

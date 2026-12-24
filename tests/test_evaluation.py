@@ -11,7 +11,8 @@ from mini_llm_analytics import evaluation as ev
 from mini_llm_analytics.config import Settings
 from mini_llm_analytics.executor import execute_query
 from mini_llm_analytics.planner import Usage
-from mini_llm_analytics.sample import load_sample
+from mini_llm_analytics.sales import load_sales
+from mini_llm_analytics.sample import load_sample, sample_bytes
 from mini_llm_analytics.schemas import QueryResult
 
 
@@ -179,12 +180,23 @@ def test_interruption_preserves_rows_without_claiming_a_complete_run(tmp_path, m
 
 
 def _replay(folder, manifest, dataset):
-    cases = {c.id: c for c in ev.load_cases(dataset, manifest["split"])}
+    split = manifest["split"]
+    raw = ev.EXTENSION_SALES.read_bytes() if split == "extension" else sample_bytes()
+    # The published runs used LF. A Windows checkout may use CRLF.
+    for data, key in [(raw, "sample_sha256"), (dataset.read_bytes(), "dataset_sha256")]:
+        assert sha256(data.replace(b"\r\n", b"\n")).hexdigest() == manifest[key]
+    sales = load_sales(raw, "sales.csv")
+    cases = {c.id: c for c in ev.load_cases(dataset, split, sales=sales)}
     rows = [json.loads(line) for line in (folder / "results.jsonl").read_text().splitlines()]
     assert len(rows) == manifest["questions"] == len(cases)
     assert {row["id"] for row in rows} == set(cases)
     for row in rows:
         answer = QueryResult.model_validate(row["result"])
+        assert answer.total_rows == len(sales)
+        if answer.plan is not None:
+            # Reproduce even the model's mistakes, including plans with no matches.
+            actual = execute_query(sales, answer.plan)
+            assert actual == answer, (folder.name, row["id"])
         scores = ev.score(cases[row["id"]], answer)
         assert all(row[k] == v for k, v in scores.items())
     assert ev.summarize(rows) == json.loads((folder / "summary.json").read_text())
@@ -194,13 +206,8 @@ def test_replay_extension():
     folder = Path("evals/reports/extension-2026-12-24")
     manifest = json.loads((folder / "manifest.json").read_text())
     assert manifest["split"] == "extension"
-    for filename, key in [
-        (folder / "prompt.txt", "prompt_sha256"),
-        (ev.EXTENSION, "dataset_sha256"),
-        (ev.EXTENSION_SALES, "sample_sha256"),
-    ]:
-        # These fixtures were saved with LF. Allow Git to check them out as CRLF.
-        assert sha256(filename.read_text(encoding="utf-8").encode()).hexdigest() == manifest[key]
+    prompt = (folder / "prompt.txt").read_text(encoding="utf-8")
+    assert sha256(prompt.encode()).hexdigest() == manifest["prompt_sha256"]
     _replay(folder, manifest, ev.EXTENSION)
 
 

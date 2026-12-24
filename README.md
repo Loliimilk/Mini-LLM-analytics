@@ -80,8 +80,9 @@ uv run --locked pytest tests/test_evaluation.py -k replay
 uv run --locked pytest --cov=mini_llm_analytics --cov-report=term-missing
 ```
 
-The first command re-scores saved answers offline. The second runs the full
-test suite. The [evaluation guide](evals/README.md) explains how to collect
+The first command verifies the input files, reruns saved plans locally and
+re-scores all recorded answers. The second runs the full test suite.
+The [evaluation guide](evals/README.md) explains how to collect
 fresh model responses and measure accuracy, latency, retries and token usage.
 
 [Setup and file formats](docs/guide.md) · [Python example](docs/guide.md#run-a-query-in-python) · [Source map](docs/guide.md#architecture-and-limits)

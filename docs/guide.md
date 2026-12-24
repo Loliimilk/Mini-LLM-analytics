@@ -177,12 +177,20 @@ uv run --locked ruff check .
 uv run --locked ruff format --check .
 uv run --locked pytest --cov=mini_llm_analytics --cov-report=term-missing
 uv run --locked pytest tests/test_executor.py -k reference_calculations
+uv run --locked pytest tests/test_calculations.py
 ```
 
 Tests cover CSV quoting, malformed rows, both Excel formats, sales validation,
 reference totals and file replacement in Streamlit. The tiny XLS fixture contains
 the two synthetic deals above. [CI](../.github/workflows/ci.yml) installs a non-editable
 copy to verify that the package includes its sample file.
+
+The [calculation tests](../tests/test_calculations.py) compare the executor
+against Python's standard library on both public tables. Each table covers
+six category choices, four status choices, five operations and three grouping
+choices, including unrestricted filters and no grouping. These 720 checks
+exercise the calculation logic, including empty selections. They do not measure
+how well a model understands questions.
 
 The [original reference set](../evals/datasets/sales.csv) contains 12 development and 8 check
 questions. The calculation tests supply the expected operations and filters for
@@ -223,9 +231,11 @@ a model, run `uv run --locked pytest tests/test_evaluation.py -k replay`.
 - [evaluation.py](../src/mini_llm_analytics/evaluation.py) measures and scores live answers.
 - [app.py](../src/mini_llm_analytics/app.py) displays the result and the exact rows used.
 
-The main app executes no generated code. It does not automatically load the original
-tables or PDF. Their provenance has not been verified. Keep them out of demos,
-model requests and shared reports.
+The main app executes no generated code. Use the bundled sample or the synthetic
+extension file for demonstrations. The original tables and PDF have unverified
+provenance. Keep them out of commits, model requests and shared reports.
+The ignore rules protect local copies from accidental addition. Earlier Git
+revisions may still contain these files.
 
 ## Legacy experiment
 
