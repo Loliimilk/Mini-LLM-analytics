@@ -8,6 +8,23 @@ Start with the sample or upload one sales table. Choose **Explore** to filter
 rows, **Demo** to try preset questions offline or **Ask AI** to submit a
 question to a model. Python computes every numeric result locally.
 
+## Live results
+
+On 24 December 2026, local Qwen3.5 4B passed **7 of 8 check questions**,
+including all six numeric cases. The initial planner answered an ambiguous
+sales question with the total for all deals. After revisions it asked which
+deals to include. An unknown category still triggered a validation error on
+the check split. The app withheld the number.
+
+| Split | Correct | Median | p95 | Input / output tokens |
+| --- | ---: | ---: | ---: | ---: |
+| Development, final prompt | 12/12 | 8.82 s | 15.86 s | 4,085 / 195 |
+| Check, same prompt | 7/8 | 7.86 s | 25.01 s | 2,720 / 138 |
+
+This is a small public set. No paid API was used and local hardware costs
+were not measured. The [evaluation report](evals/reports/2026-12-24/README.md)
+includes the prompt revisions, failed cases, retries and per-question records.
+
 ## Run locally
 
 From the repository root, use uv 0.14.0. If needed, install it with
@@ -68,8 +85,7 @@ category or decline unsupported requests. Rephrase ambiguous questions in full.
 The SDK can retry a transient failure once. The connection timeout is 5 seconds.
 The read timeout per attempt is 90 seconds locally and 30 seconds remotely.
 Failed or malformed responses show no result. **Retry** sends another request.
-A valid plan can still use the
-wrong filter, so inspect the plan before relying on its answer.
+A valid plan can still use the wrong filter, so inspect it before relying on its answer.
 
 ## Try your own data
 
@@ -167,8 +183,23 @@ The [reference set](evals/datasets/sales.csv) contains 12 development and 8 chec
 questions. The calculation tests supply the expected operations and filters for
 all 16 numeric cases. They verify the executor independently of language parsing.
 The four remaining questions describe clarification and refusal behavior.
-Planner tests use simulated HTTP responses. These tests do not measure live
-LLM accuracy, cost or latency.
+Planner tests use simulated HTTP responses. The archive test re-scores previously
+recorded model outputs. Neither test sends a live request.
+
+## Run a live evaluation
+
+With the local model server running, use the commands below from the repository
+root. Each command creates a new run under `evals/runs/`. Inspect development
+errors and freeze the planner before using the check split.
+
+```sh
+uv run --locked python -m mini_llm_analytics.evaluation --split dev
+uv run --locked python -m mini_llm_analytics.evaluation --split check
+```
+
+See the [evaluation guide](evals/README.md) for scoring rules, cost estimation
+and the explicit opt-in for paid endpoints. To audit the saved results without
+a model, run `uv run --locked pytest tests/test_evaluation.py -k replay`.
 
 ## Architecture and limits
 
@@ -181,6 +212,7 @@ LLM accuracy, cost or latency.
 - [planner.py](src/mini_llm_analytics/planner.py) requests and validates a single model decision.
 - [service.py](src/mini_llm_analytics/service.py) routes numeric decisions to the local executor.
 - [executor.py](src/mini_llm_analytics/executor.py) validates plans and calculates results.
+- [evaluation.py](src/mini_llm_analytics/evaluation.py) measures and scores live answers.
 - [app.py](src/mini_llm_analytics/app.py) displays the result and the exact rows used.
 
 The preview executes no generated code. It does not automatically load the original

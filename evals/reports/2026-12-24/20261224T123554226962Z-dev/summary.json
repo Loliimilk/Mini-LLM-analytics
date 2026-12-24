@@ -1,0 +1,22 @@
+{
+  "questions": 12,
+  "correct": 11,
+  "numeric_questions": 10,
+  "correct_plans": 10,
+  "correct_numbers_and_units": 10,
+  "non_numeric_correct": 1,
+  "errors": 0,
+  "statuses": {
+    "success": 11,
+    "unsupported": 1
+  },
+  "latency_p50_ms": 8334.305,
+  "latency_p95_ms": 16216.42,
+  "http_attempts": 12,
+  "input_tokens": 2933,
+  "output_tokens": 422,
+  "estimated_usd": null,
+  "failed_ids": [
+    17
+  ]
+}
