@@ -1,11 +1,15 @@
 """Strict, serializable contracts for local sales queries."""
 
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, StringConstraints
 
 DealStatus = Literal["Paid", "Pending", "Cancelled"]
 Category = Literal["Clothing", "Electronics", "Furniture", "Home appliances", "Sports"]
+Operation = Literal["sum", "count", "average", "min", "max"]
+Dimension = Literal["category", "status"]
+# Preserve kopeks in JSON without a binary floating-point conversion.
+Amount = int | Annotated[str, StringConstraints(pattern=r"^[0-9]+\.[0-9]{2}$")]
 
 
 class _StrictModel(BaseModel):
@@ -26,17 +30,19 @@ class Filters(_StrictModel):
 
 
 class QueryPlan(_StrictModel):
-    """Sum whole rubles or count deals. The caller cannot choose a column or expression."""
+    """Local plans from earlier reports omit group_by and return a scalar."""
 
-    operation: Literal["sum", "count"]
+    operation: Operation
     filters: Filters
+    group_by: Dimension | None = None
 
 
 class PlannerDecision(_StrictModel):
-    """Model output. Only sum and count can become executable plans."""
+    """The model must explicitly specify a dimension or null."""
 
-    operation: Literal["sum", "count", "clarify", "unsupported", "unknown_category"]
+    operation: Literal[Operation, "clarify", "unsupported", "unknown_category"]
     filters: Filters
+    group_by: Dimension | None
 
 
 class QueryResult(_StrictModel):
@@ -56,5 +62,6 @@ class QueryResult(_StrictModel):
     total_rows: int
     plan: QueryPlan | None = None
     matched_rows: int | None = None
-    value: int | None = None
+    value: Amount | None = None
+    groups: dict[Category | DealStatus, Amount] | None = None
     unit: Literal["RUB", "deals"] | None = None

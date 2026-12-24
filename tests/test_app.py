@@ -109,7 +109,11 @@ def test_ask_requires_submission_and_clears_previous_result(monkeypatch):
         if len(calls) == 2:
             raise PlannerError("timeout")
         return PlannerDecision.model_validate(
-            {"operation": "count", "filters": {"status": "Paid", "category": None}}
+            {
+                "operation": "count",
+                "filters": {"status": "Paid", "category": None},
+                "group_by": None,
+            }
         )
 
     monkeypatch.setattr("mini_llm_analytics.service.plan_question", plan)

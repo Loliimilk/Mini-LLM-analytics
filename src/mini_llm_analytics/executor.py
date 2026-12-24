@@ -1,9 +1,26 @@
 """Deterministic operations on a validated sales table."""
 
+from decimal import ROUND_HALF_UP, Decimal
+
 import pandas as pd
 from pydantic import ValidationError
 
-from mini_llm_analytics.schemas import Filters, QueryPlan, QueryResult
+from mini_llm_analytics.schemas import Amount, Filters, Operation, QueryPlan, QueryResult
+
+
+def _aggregate(rows: pd.DataFrame, operation: Operation) -> Amount:
+    if operation == "count":
+        return len(rows)
+    amounts = rows["amount_rub"]
+    if operation == "min":
+        return int(amounts.min())
+    if operation == "max":
+        return int(amounts.max())
+    total = int(amounts.sum())
+    if operation == "average":
+        mean = Decimal(total) / len(rows)
+        return str(mean.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+    return total
 
 
 def select_deals(sales: pd.DataFrame, filters: Filters) -> pd.DataFrame:
@@ -46,18 +63,21 @@ def execute_with_rows(
         result = QueryResult(status="no_matching_rows", plan=plan, total_rows=total, matched_rows=0)
         return result, selected
 
-    if plan.operation == "sum":
-        value = int(selected["amount_rub"].sum())
-        unit = "RUB"
+    value = groups = None
+    if plan.group_by is None:
+        value = _aggregate(selected, plan.operation)
     else:
-        value = len(selected)
-        unit = "deals"
+        groups = {
+            label: _aggregate(rows, plan.operation)
+            for label, rows in selected.groupby(plan.group_by, observed=True)
+        }
     result = QueryResult(
         status="success",
         plan=plan,
         total_rows=total,
         matched_rows=len(selected),
         value=value,
-        unit=unit,
+        groups=groups,
+        unit="deals" if plan.operation == "count" else "RUB",
     )
     return result, selected

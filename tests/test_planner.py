@@ -12,7 +12,7 @@ from mini_llm_analytics.service import ask_sales
 
 LOCAL = Settings("http://127.0.0.1:11434/v1", "qwen3.5:4b", "")
 REMOTE = Settings("https://example.invalid/v1", "test-model", "test-only")
-PAID = '{"operation":"sum","filters":{"status":"Paid","category":null}}'
+PAID = '{"operation":"sum","filters":{"status":"Paid","category":null},"group_by":null}'
 
 
 @pytest.fixture
@@ -70,6 +70,8 @@ def test_request_contains_only_question_and_contract(provider, sales):
     assert request.url == "http://127.0.0.1:11434/v1/chat/completions"
     payload = json.loads(request.content)
     assert payload["response_format"]["json_schema"]["strict"] is True
+    schema = payload["response_format"]["json_schema"]["schema"]
+    assert set(schema["required"]) == {"operation", "filters", "group_by"}
     assert payload["reasoning_effort"] == "none"
     assert "tools" not in payload
     system, user = payload["messages"]
@@ -89,7 +91,11 @@ def test_request_contains_only_question_and_contract(provider, sales):
 )
 def test_non_numeric_decisions(provider, sales, operation, status):
     _, responses = provider
-    decision = {"operation": operation, "filters": {"status": None, "category": None}}
+    decision = {
+        "operation": operation,
+        "filters": {"status": None, "category": None},
+        "group_by": None,
+    }
     responses.append(completion(json.dumps(decision)))
     result = ask_sales(sales, "Test question", REMOTE)
     assert result.status == status
@@ -110,7 +116,10 @@ def test_non_numeric_decisions(provider, sales, operation, status):
         PAID.replace('"sum"', '"mean"'),
         PAID.replace('"sum"', '"unsupported"'),
         PAID.replace('"Paid"', '"Unknown"'),
-        PAID.replace("null", '"Toys"'),
+        PAID.replace("null", '"Toys"', 1),
+        PAID.replace(',"group_by":null', ""),
+        PAID.replace('"group_by":null', '"group_by":"client"'),
+        '{"operation":"clarify","filters":{"status":null,"category":null},"group_by":"status"}',
         PAID.replace(',"category":null', ""),
         PAID.replace('"filters"', '"value":100,"filters"'),
         PAID.replace('"filters"', '"code":"private","filters"'),
@@ -123,6 +132,20 @@ def test_untrusted_completion_cannot_produce_a_total(provider, sales, content):
     assert len(calls) == 1
     assert result.status == "invalid_response"
     assert result.value is None and "private" not in result.model_dump_json()
+
+
+def test_grouped_plan_uses_local_data_only(provider, sales):
+    calls, responses = provider
+    payload = {
+        "operation": "average",
+        "filters": {"category": "Sports", "status": None},
+        "group_by": "status",
+    }
+    responses.append(completion(json.dumps(payload)))
+    result = ask_sales(sales, "Average sports deal amount by status?", LOCAL)
+    assert result.groups == {"Paid": "98765.00", "Pending": "4.00"}
+    assert result.plan.model_dump() == payload
+    assert len(calls) == 1 and b"98765" not in calls[0].content
 
 
 def test_truncated_response_is_never_used(provider, sales):

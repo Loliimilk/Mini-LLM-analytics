@@ -20,8 +20,8 @@ def ask_sales(
 
 def resolve_decision(sales: pd.DataFrame, decision: PlannerDecision) -> QueryResult:
     """Apply the same rules to a model response and a preset demo decision."""
-    if decision.operation in ("sum", "count"):
-        plan = QueryPlan(operation=decision.operation, filters=decision.filters)
+    if decision.operation not in ("clarify", "unsupported", "unknown_category"):
+        plan = QueryPlan.model_validate(decision.model_dump())
         return execute_query(sales, plan)
     status = "clarification_required" if decision.operation == "clarify" else decision.operation
     return QueryResult(status=status, total_rows=len(sales))
