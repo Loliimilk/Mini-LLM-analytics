@@ -27,6 +27,14 @@ dev = [
     "ruff>=0.12,<1",
 ]
 
+[tool.uv]
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "README.md" },
+    { file = "src/mini_llm_analytics/*.py" },
+    { file = "src/mini_llm_analytics/*.csv" },
+]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "--import-mode=importlib --strict-markers --strict-config"
