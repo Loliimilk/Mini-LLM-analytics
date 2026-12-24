@@ -3,6 +3,11 @@
 See the [original experiment](reports/2026-12-24/README.md) and the
 [extended planner run](reports/extension-2026-12-24/README.md) from 24 December 2026.
 
+Current runs use synthetic USD amounts. The six previous runs use the
+[frozen tables and reference answers](reports/fixtures-rub). Their original
+amounts, units, prompts and scores remain available for offline replay.
+API cost estimates are separate from sales amounts.
+
 The [question set](datasets/sales.csv) has 12 development cases and 8 check cases.
 Both splits are public. Use development failures to improve the planner, freeze
 the configuration, then run the check split once. Report all attempts separately.

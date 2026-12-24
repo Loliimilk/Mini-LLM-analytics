@@ -16,14 +16,14 @@ uv run --locked streamlit run streamlit_app.py --server.address=127.0.0.1
 Open [the local app](http://127.0.0.1:8501). Switch between **All**, **Paid**,
 **Pending** and **Cancelled**. Both the totals and the visible rows should change.
 Select **Paid** and **Electronics** together. The sample should show 27 deals
-worth 3,111,000 RUB. Open **Calculation details** to inspect the plan and result.
+worth $27,079. Open **Calculation details** to inspect the plan and result.
 
 ## Compare groups
 
 Keep **Paid**, change **Category** back to **All**, set **Measure** to
 **Average deal amount** and choose **Category** under **Group by**.
-The Electronics bar represents 3,111,000 RUB divided by 27 deals, or
-115,222.22 RUB per deal. The table beside the chart gives the exact displayed
+The Electronics bar represents $27,079 divided by 27 deals, or
+$1,002.93 per deal. The table beside the chart gives the exact displayed
 amounts. The matching rows below let you check which deals were included.
 
 The app filters first, then calculates one value per observed category or
@@ -39,12 +39,12 @@ The answers are calculated on the current table. No model is called or scored.
 
 1. Select **How much did we sell?** The app asks which deals to include.
 2. Choose **Paid only**. On the sample, inspect 86 matching rows, the filter
-   and the total of 8,129,000 RUB. Open **Calculation details** for the JSON plan.
+   and the total of $69,519. Open **Calculation details** for the JSON plan.
 3. Select **What was our net profit after taxes?** The app explains which data
    is missing and withholds a number.
 4. Choose **What is the average paid amount by category?** to see a chart.
 5. Upload the two-row CSV below and repeat the paid total question. The amount
-   changes to 120 RUB. **Download sample CSV** always returns the bundled file.
+   changes to $120. **Download sample CSV** always returns the bundled file.
 
 ## Ask a question with AI
 
@@ -66,7 +66,7 @@ may incur charges. The manual controls never submit questions.
 1. Select **Ask AI** and enter **What is the total amount of paid deals?**
 2. Click **Ask**. Each question starts a new query without previous filters or history.
 3. Check that the selected status is **Paid**, the category is **All** and the
-   sample result is 8,129,000 RUB across 86 deals. Compare with manual mode.
+   sample result is $69,519 across 86 deals. Compare with manual mode.
 
 The request includes the question, planning instructions and the fixed schema.
 It excludes uploaded rows, file names and computed totals. Do not put sensitive
@@ -81,12 +81,12 @@ A valid plan can still use the wrong filter, so inspect it before relying on its
 ## Try your own data
 
 Save this separate two-row example as `sales.csv` in UTF-8 and upload it in the sidebar.
-**All** should show 2 deals worth 145 RUB. **Paid** should show 1 deal worth 120 RUB.
+**All** should show 2 deals worth $145. **Paid** should show 1 deal worth $120.
 Clear the upload to return to the sample. Replacing a file resets filters,
 measure, grouping, selected example and the last AI question and answer.
 
 ```csv
-category,status,amount_rub
+category,status,amount_usd
 Sports,Paid,120
 Furniture,Pending,25
 ```
@@ -95,7 +95,11 @@ Furniture,Pending,25
 | --- | --- |
 | `category` | Clothing, Electronics, Furniture, Home appliances, Sports |
 | `status` | Paid, Pending, Cancelled |
-| `amount_rub` | Whole rubles from 0 to 999,999,999,999,999. Use plain digits in text fields. |
+| `amount_usd` | Whole US dollars from 0 to 999,999,999,999,999. Use plain digits in text fields. |
+
+Use a single currency per file. Older uploads with `amount_rub` keep their
+original unit. A file with both amount columns is rejected. The app does
+not convert currencies.
 
 Headers and labels are case-insensitive. The loader trims surrounding spaces and
 accepts the Russian equivalents used in the original sales table. Column order
@@ -109,7 +113,7 @@ display. Each row represents one deal, including repeated rows.
   25 MiB of expanded content and reject formula cells. Legacy XLS may contain
   stale cached formula results. Verify the values or export a fresh CSV.
 - If validation fails, the preview shows the issue and withholds the entire
-  result. It never silently drops a malformed record or rounds fractional rubles.
+  result. It never silently drops a malformed record or rounds fractional amounts.
   Row numbers count the header as row 1 and a quoted multiline CSV record as one row.
 
 Use trusted files on a local server. The upload goes to the Streamlit process.
@@ -118,18 +122,16 @@ The app does not save the upload to disk or attach it to model requests.
 ## Check the data
 
 The [bundled CSV](../src/mini_llm_analytics/sales.csv) contains only category, status
-and the deal amount in whole rubles. It preserves the counts and sums per category
-and status from the original sales example. The rows were shuffled and amounts
-redistributed within groups containing multiple deals. Single-deal groups keep
-their original amount. Group counts, sums and means are preserved. Minimums
-and maximums describe the redistributed sample only.
+and a synthetic whole-dollar amount. The demo retains the category and status
+counts from the earlier sample. Prices were generated independently for this
+example. No exchange rate or currency conversion was used.
 
-| Status | Deals | Amount (RUB) |
+| Status | Deals | Amount (USD) |
 | --- | ---: | ---: |
-| Paid | 86 | 8,129,000 |
-| Pending | 11 | 1,137,000 |
-| Cancelled | 3 | 272,000 |
-| All | 100 | 9,538,000 |
+| Paid | 86 | $69,519 |
+| Pending | 11 | $11,051 |
+| Cancelled | 3 | $3,529 |
+| All | 100 | $84,099 |
 
 ## Run a query in Python
 
@@ -149,17 +151,17 @@ plan = {
 }
 result = execute_query(load_sample(), plan)
 assert result.status == "success"
-assert (result.value, result.unit, result.matched_rows) == (3_111_000, "RUB", 27)
+assert (result.value, result.unit, result.matched_rows) == (27_079, "USD", 27)
 
 plan.update(operation="average", group_by="category")
 plan["filters"]["category"] = None
 result = execute_query(load_sample(), plan)
-assert result.groups["Electronics"] == "115222.22"
+assert result.groups["Electronics"] == "1002.93"
 assert result.value is None
 ```
 
 Average amounts use decimal arithmetic and round half up to the nearest
-kopeck. JSON preserves the two decimal places as a string. All other results
+cent for USD. JSON preserves the two decimal places as a string. All other results
 use integers. A grouped result stores one number per label in `groups`.
 
 The executor accepts no custom column or expression. It returns `invalid_response`
@@ -168,7 +170,7 @@ such as Toys gives `unknown_category`. A live model response containing a catego
 outside its schema fails earlier as `invalid_response`. The model can also return
 the explicit `unknown_category` decision.
 Valid filters that match nothing give `no_matching_rows`. None of these states
-has a numeric answer. A real deal worth zero rubles still counts as a deal.
+has a numeric answer. A real deal worth zero dollars still counts as a deal.
 
 ## Run the checks
 

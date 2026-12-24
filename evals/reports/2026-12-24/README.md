@@ -8,8 +8,9 @@ the initial model counted pending and cancelled deals toward sales. It returned
 ## Method
 
 The app sent one fresh question at a time through the same planner as **Ask AI**.
-The executor calculated the answer from the bundled 100-deal table. The scorer
-checked the decisions and results against the [reference set](../../datasets/sales.csv).
+The executor calculated the answer from the [original 100-deal table](../fixtures-rub/sample.csv).
+The scorer checked the decisions and results against the [original reference set](../fixtures-rub/sales.csv).
+This report predates the USD demo. The saved scores apply to the archived inputs.
 No example plan from Demo was used. The four development runs reused the same
 12 questions, so they are paired comparisons on familiar inputs. The separate
 8-question check split is public and was run once after prompt selection.

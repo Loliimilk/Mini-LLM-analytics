@@ -5,8 +5,9 @@ behind the answer. A language model proposes a query plan. Python validates the
 plan and calculates the result locally.
 
 **“How much did we sell?”** The [sample](src/mini_llm_analytics/sales.csv) contains
-100 deals worth 9,538,000 RUB. Only 86 were paid. Including pending and cancelled
-deals would overstate the paid total by **1,409,000 RUB**.
+100 deals worth **$84,099**. Only 86 were paid, worth **$69,519**. Counting
+pending and cancelled deals would overstate paid sales by **$14,580**.
+All amounts in the demo are synthetic US dollar values.
 
 [One-minute video (MP4)](docs/media/sales-walkthrough.mp4) · [Guided demo](docs/walkthrough.md) · [Evaluation report](evals/reports/extension-2026-12-24/README.md) · [Python checks](https://github.com/Loliimilk/Mini-LLM-analytics/actions/workflows/ci.yml)
 
@@ -22,7 +23,7 @@ uv run --locked streamlit run streamlit_app.py --server.address=127.0.0.1
 ```
 
 Open [localhost:8501](http://127.0.0.1:8501), choose **Demo** and select
-**How much did we sell?** Choose **Paid only**. Check the **8,129,000 RUB**
+**How much did we sell?** Choose **Paid only**. Check the **$69,519**
 total and inspect **Calculation details**. To reproduce the chart above, select
 **What is the average paid amount by category?**
 
@@ -34,7 +35,7 @@ total and inspect **Calculation details**. To reproduce the chart above, select
 
 ## Where the model failed
 
-In a [local Qwen3.5 4B run](evals/reports/extension-2026-12-24/README.md),
+In an [archived Qwen3.5 4B run](evals/reports/extension-2026-12-24/README.md),
 the model mapped **Books** to **Clothing**. Clothing is a valid category, so
 the plan passed validation. On the test table it matched no rows. Replaying the
 same plan on the bundled sample counted seven clothing deals. The UI now shows
@@ -45,6 +46,7 @@ the selected filters even for empty results. The model can still make this mista
 | [Extended planner, second table](evals/reports/extension-2026-12-24/README.md) | 18/20 | 11.73 s | 12.47 s |
 | [Original planner, check split](evals/reports/2026-12-24/README.md) | 7/8 | 7.86 s | 25.01 s |
 
+These runs predate the USD sample and use [archived inputs](evals/README.md#verify-the-archived-results-offline).
 The extended planner passed all 16 calculations and two of four non-numeric
 cases. These small public sets use different questions, prompts and tables.
 Compare individual failures before drawing conclusions about accuracy. The runs

@@ -30,13 +30,14 @@ import json
 from pathlib import Path
 
 from mini_llm_analytics.executor import execute_query
-from mini_llm_analytics.sample import load_sample
+from mini_llm_analytics.sales import load_sales
 
 log = Path("evals/reports/extension-2026-12-24/results.jsonl")
 rows = map(json.loads, log.read_text(encoding="utf-8").splitlines())
 plan = next(row["result"]["plan"] for row in rows if row["id"] == 39)
 assert plan["filters"]["category"] == "Clothing"
-assert execute_query(load_sample(), plan).value == 7
+original = Path("evals/reports/fixtures-rub/sample.csv").read_bytes()
+assert execute_query(load_sales(original, "sales.csv"), plan).value == 7
 ```
 
 For a follow-up experiment, vary unknown category names and include rows
@@ -46,7 +47,8 @@ Keep the original failed decisions when comparing revisions.
 
 ## Method and evidence
 
-The [20 questions](../../datasets/extension.csv) use [11 synthetic deals](../../datasets/extension_sales.csv)
+This run predates the USD demo. The archived results use the original currency.
+The [20 questions](../fixtures-rub/extension.csv) use [11 synthetic deals](../fixtures-rub/extension_sales.csv)
 with unequal group sizes, zero and nonzero amounts, and absent combinations.
 The runner checked the references against the local executor before inference.
 Only the question, planning instructions and fixed schema went to the model.
