@@ -263,3 +263,59 @@ async def test_headers_are_data_and_cannot_override_the_contract(case):
     system, user = json.loads(calls[0].content)["messages"]
     assert label not in system["content"]
     assert json.loads(user["content"])["columns"][0]["label"] == label
+
+
+async def test_sales_question_requires_approved_validated_session(case):
+    client, body, calls, replies = case
+    url = PREFIX + "/sales/plan"
+    del body["columns"]
+    assert (await client.post(url, json=body)).status_code == 422
+    opened = await client.post(
+        PREFIX + "/tables?format=csv&profile=sales",
+        content=b"category,status,amount_usd,private\nSports,Paid,98765,confidential",
+        headers={"Content-Type": "application/octet-stream"},
+    )
+    session = opened.json()
+    client.headers["Authorization"] = "Bearer " + session["token"]
+    assert (await client.post(url, json=body)).status_code == 409
+    body["revision"] = session["profile"]["revision"]
+    for change in (
+        {"approved": False},
+        {"model": "unexpected"},
+        {"question": " "},
+        {"columns": []},
+    ):
+        assert (await client.post(url, json={**body, **change})).status_code == 422
+    assert not calls
+    decision = {
+        "operation": "min",
+        "filters": {"category": None, "status": "Paid"},
+        "group_by": "category",
+    }
+    replies.append(decision)
+    response = await client.post(url, json=body)
+    assert response.status_code == 200
+    assert response.json()["decision"] == decision and response.json()["attempts"] == 1
+    (request,) = calls
+    assert json.loads(request.content)["messages"][1]["content"] == body["question"]
+    for private in ["confidential", "98765", session["token"], body["revision"]]:
+        assert private not in request.content.decode()
+    updated = await client.patch(
+        PREFIX + "/table", json={"revision": body["revision"], "column": "c1", "reading": "Text"}
+    )
+    body["revision"] = updated.json()["revision"]
+    assert (await client.post(url, json=body)).status_code == 422
+    assert len(calls) == 1
+
+
+async def test_sales_question_rejects_malformed_decision(case):
+    client, body, calls, replies = case
+    opened = (await client.post(PREFIX + "/samples/sales")).json()
+    client.headers["Authorization"] = "Bearer " + opened["token"]
+    del body["columns"]
+    body["revision"] = opened["profile"]["revision"]
+    replies.append({**COUNT, "answer": "confidential"})
+    result = await client.post(PREFIX + "/sales/plan", json=body)
+    assert result.status_code == 502 and result.json()["code"] == "invalid_response"
+    assert "confidential" not in result.text
+    assert len(calls) == 1

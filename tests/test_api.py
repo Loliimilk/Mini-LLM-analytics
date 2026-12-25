@@ -301,3 +301,43 @@ async def test_session_limit_and_idle_expiration(client, monkeypatch):
     assert (await client.get(path, headers=opened[1][0])).status_code == 401
     assert (await client.get(path, headers=opened[0][0])).status_code == 200
     await open_table(client)
+
+
+async def test_sales_opt_in_normalizes_validates_and_preserves_generic_upload(client):
+    from mini_llm_analytics.demo import EXAMPLES
+    from mini_llm_analytics.sample import sample_bytes
+
+    data = b"status,tag,amount_usd,category\npaid,private,0120,sports\nPending,other,25,furniture"
+    generic = await client.post(PREFIX + "/tables?format=csv", headers=BINARY, content=data)
+    assert len(generic.json()["profile"]["columns"]) == 4
+    assert not generic.json()["sales_examples"]
+    url = PREFIX + "/tables?format=csv&profile=sales"
+    opened = (await client.post(url, headers=BINARY, content=data)).json()
+    assert opened["sales_examples"] == {k: v.model_dump() for k, v in EXAMPLES.items()}
+    profile = opened["profile"]
+    assert [c["name"] for c in profile["columns"]] == ["category", "status", "amount_usd"]
+    assert profile["columns"][2]["unit"] == "USD"
+    headers = {"Authorization": "Bearer " + opened["token"]}
+    page = await client.post(PREFIX + "/rows", json=count(profile), headers=headers)
+    assert page.json()["rows"][0]["cells"] == ["Sports", "Paid", "120"]
+    assert "private" not in page.text
+    question = {
+        "question": "How much?",
+        "revision": profile["revision"],
+        "approved": True,
+        "host": "localhost",
+        "model": "offline",
+    }
+    assert (
+        await client.post(PREFIX + "/sales/plan", headers=headers, json=question)
+    ).status_code == 503
+    for bad in [
+        data.replace(b"0120", b"1.50"),
+        data.replace(b"sports", b"unknown"),
+        data.replace(b"tag", b"amount_rub"),
+    ]:
+        result = await client.post(url, headers=BINARY, content=bad)
+        assert result.status_code == 422 and "private" not in result.text
+    sample = await client.get(PREFIX + "/samples/sales.csv")
+    assert sample.content == sample_bytes()
+    assert sample.headers["content-disposition"] == 'attachment; filename="sales.csv"'

@@ -1,6 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError, calculate, openFile, type Session } from "./api";
-import { examples, format, initial, loadReport, salesPlan } from "./sales";
+import {
+  compareSales,
+  examples,
+  format,
+  initial,
+  loadReport,
+  salesPlan,
+} from "./sales";
 
 const session: Session = {
   token: "only-in-header",
@@ -60,6 +67,22 @@ describe("sample plans", () => {
         initial,
       ),
     ).toThrow();
+  });
+  it("preserves exact amounts and rounds half cents up", () => {
+    expect(format("100999999999999899", "sum", "RUB")).toBe(
+      "100,999,999,999,999,899 RUB",
+    );
+    expect(format("1.005", "average")).toBe("$1.01");
+    expect(format("999.995", "average")).toBe("$1,000.00");
+    expect(format("0", "min")).toBe("$0");
+  });
+  it("orders exact sales values before rounding for display", () => {
+    expect(
+      compareSales("100999999999999899", "100999999999999900"),
+    ).toBeLessThan(0);
+    expect(compareSales("1.90", "1.9")).toBe(0);
+    expect(compareSales("10.505", "10.501")).toBeGreaterThan(0);
+    expect(compareSales(null, 0)).toBeLessThan(0);
   });
   it("formats sales and counts without losing zero", () => {
     expect(format("69519", "sum")).toBe("$69,519");
