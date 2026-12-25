@@ -566,6 +566,7 @@ test("questions stay optional and failed or ambiguous proposals keep the previou
       },
     }),
   );
+  await page.getByRole("searchbox").fill("How many cars in 2024?");
   let attempts = 0;
   await page.route("**/api/v1/plan", (route) => {
     attempts++;
@@ -577,6 +578,7 @@ test("questions stay optional and failed or ambiguous proposals keep the previou
     return route.fulfill({
       json: {
         status: "clarify",
+        reason: "date_field",
         plan: null,
         attempts: 1,
         latency_ms: 1,
@@ -594,10 +596,156 @@ test("questions stay optional and failed or ambiguous proposals keep the previou
   await button(page, "Send to model").click();
   await expect(dialog.getByRole("alert")).toContainText("timed out");
   await button(page, "Send to model").click();
-  await expect(dialog.getByRole("status")).toContainText("Which values");
+  await expect(dialog).toHaveAccessibleName("Clarify question");
+  await expect(dialog.getByRole("status")).toContainText(
+    "sale_year or accident_date",
+  );
   await expect(button(page, "Run calculation")).toHaveCount(0);
   await button(page, "Edit question").click();
   await expect(result(page).locator("strong")).toHaveText("4");
   await button(page, "History").click();
   await expect(dialog.getByText("1 calculation")).toBeVisible();
+});
+
+test("generated questions use only the selected alias and reviewed row definition", async ({
+  page,
+}) => {
+  const provider = {
+    enabled: true,
+    local: false,
+    host: "example.invalid",
+    model: "offline-test",
+  };
+  await page.route("**/api/v1/planner", (route) =>
+    route.fulfill({ json: provider }),
+  );
+  let calls = 0;
+  await page.route("**/api/v1/plan", (route) => {
+    calls++;
+    const data = route.request().postDataJSON();
+    expect(data.question).toBe("What is the average of fee?");
+    expect(data.columns).toEqual([{ id: "c4", label: "fee" }]);
+    expect(data.row_definition).toBe("One recorded accident.");
+    expect(route.request().postData()).not.toContain("repair_cost");
+    return route.fulfill({
+      json: {
+        status: "clarify",
+        reason: "date_field",
+        plan: null,
+        attempts: 1,
+        latency_ms: 2,
+      },
+    });
+  });
+  await activate(page, text);
+  await button(page, "Examples").click();
+  await button(page, "What is the average of repair_cost?").click();
+  await button(page, "Ask").click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Share vehicle_id").check();
+  await expect(button(page, "Send to model")).toBeDisabled();
+  await dialog.getByLabel("Share vehicle_id").uncheck();
+  await dialog.getByLabel("Share repair_cost").check();
+  await dialog.getByLabel("Label for repair_cost").fill("fee");
+  await dialog.getByLabel(/What does one row/).fill(" One recorded accident. ");
+  await dialog.getByText("Preview data sent to model").click();
+  const preview = JSON.parse((await dialog.locator("pre").textContent())!);
+  expect(preview).toEqual({
+    question: "What is the average of fee?",
+    columns: [{ id: "c4", label: "fee", type: "number", confirmed: false }],
+    row_definition: "One recorded accident.",
+  });
+  await dialog.getByLabel("Share repair_cost").uncheck();
+  await expect(dialog.locator("pre")).toHaveCount(0);
+  await expect(button(page, "Send to model")).toBeDisabled();
+  await dialog.getByLabel("Share repair_cost").check();
+  expect(calls).toBe(0);
+  await button(page, "Send to model").click();
+  await expect(dialog.getByRole("status")).toContainText("Which date or year");
+  await expect(button(page, "Run calculation")).toHaveCount(0);
+  expect(calls).toBe(1);
+});
+
+test("a misleading time field can be corrected before any query, even on mobile", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await activate(page, text);
+  let queries = 0;
+  let calls = 0;
+  page.on("request", (req) => {
+    if (req.url().endsWith("/query")) queries++;
+  });
+  await page.route("**/api/v1/planner", (route) =>
+    route.fulfill({
+      json: {
+        enabled: true,
+        local: true,
+        host: "localhost",
+        model: "offline-test",
+      },
+    }),
+  );
+  await page.route("**/api/v1/plan", (route) => {
+    calls++;
+    const plan = {
+      revision: route.request().postDataJSON().revision,
+      operation: "count_distinct",
+      column: "c1",
+      group_by: null,
+      filters: [{ column: "c2", operator: "eq", value: 2024 }],
+    };
+    return route.fulfill({
+      json: {
+        status: "review",
+        reason: null,
+        plan,
+        attempts: 1,
+        latency_ms: 2,
+      },
+    });
+  });
+  await page
+    .getByRole("searchbox")
+    .fill("How many distinct vehicles had accidents in 2024?");
+  await button(page, "Ask").click();
+  await button(page, "Send to model").click();
+  const dialog = page.getByRole("dialog");
+  const run = dialog.getByRole("button", { name: "Run calculation" });
+  await expect(run).toBeDisabled();
+  await expect(dialog).toContainText("sale_year is 2024");
+  await dialog.getByRole("checkbox").check();
+  await dialog.getByRole("button", { name: "Filters", exact: true }).click();
+  await choose(page, "Filter column", "accident_date");
+  await choose(page, "Comparison", "≥");
+  await dialog.getByLabel("Filter value").fill("2024-01-01");
+  await dialog.getByRole("button", { name: "+ Add filter" }).click();
+  await dialog
+    .getByLabel("Filter column")
+    .last()
+    .selectOption({ label: "accident_date" });
+  await dialog.getByLabel("Comparison").last().selectOption({ label: "≤" });
+  await dialog.getByLabel("Filter value").last().fill("2024-12-31");
+  expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+    true,
+  );
+  await dialog.getByRole("button", { name: "Apply", exact: true }).click();
+  await expect(run).toBeDisabled();
+  await expect(dialog).toContainText("Use accident_date");
+  await dialog.getByRole("button", { name: "Group by", exact: true }).click();
+  await choose(page, "Column", "vehicle_id");
+  await dialog.getByRole("button", { name: "Apply", exact: true }).click();
+  await expect(dialog).toContainText("by vehicle_id");
+  await dialog.getByRole("button", { name: "Measure", exact: true }).click();
+  await choose(page, "Calculation", "Count rows");
+  await dialog.getByRole("button", { name: "Cancel edit" }).click();
+  await expect(dialog).toContainText("Distinct values in vehicle_id");
+  await dialog.getByRole("checkbox").check();
+  expect(queries).toBe(0);
+  await run.click();
+  await expect(result(page).locator("strong").first()).toHaveText("2");
+  await expect(source(page).getByRole("row")).toHaveCount(4);
+  await expect(source(page).getByText("001", { exact: true })).toHaveCount(2);
+  await expect(source(page).getByText("003", { exact: true })).toHaveCount(0);
+  expect(calls).toBe(1);
 });
