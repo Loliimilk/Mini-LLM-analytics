@@ -5,9 +5,10 @@ The sales sample is interactive. Filter by status and category, change the
 measure or grouping, inspect the contributing deals and export the selected
 sample rows. Both the sample and uploaded tables have a history drawer.
 
-**Ask** matches the questions listed under **Examples**. These are preset
-plans. The client makes no LLM calls. Preset questions and export
-are available on the sales sample. Uploaded tables use the controls below.
+On the sales sample, **Ask** matches the preset questions listed under
+**Examples**. Preset questions and export are available on the sample.
+Uploaded tables support optional model-assisted planning through FastAPI.
+Manual controls work without a provider.
 To use the existing sales AI workflow, run [Streamlit](../README.md#try-it-without-an-api-key).
 
 ## Review a table
@@ -57,10 +58,65 @@ including averages. Negative values and all-zero series use a table.
 Groups and source rows have independent pages. See the
 [calculation rules](../docs/table-queries.md) for limits and unit handling.
 
+## Ask about an upload
+
+Question planning is off by default. Configure a provider with structured
+JSON support using [the project settings](../.env.example). Keep API keys
+in the backend environment. Set `TABLE_AI=1` in the API process environment
+before starting the server. In PowerShell, run the following from the
+repository root with your local provider already running.
+
+```powershell
+$env:TABLE_AI = "1"
+uv run --locked uvicorn mini_llm_analytics.api:app --host 127.0.0.1 --port 8000 --no-access-log
+```
+
+1. Upload the [vehicle log](../evals/general/vehicles.csv). Ask
+   **How many distinct vehicle IDs had an accident in 2024?**
+2. Select **Ask** to review the provider, question and columns. For this question,
+   share only `vehicle_id` and `accident_date`. Remote providers start with
+   all fields unchecked. You may replace sensitive labels with
+   aliases. Check the question itself for private text, including any
+   original column names inserted by **Examples**.
+3. **Send to model** submits the reviewed question and field descriptions.
+   The [API contract](../docs/local-api.md#optional-question-planning)
+   describes exactly what leaves the service. Remote requests can cost money.
+4. Check for a distinct count of `vehicle_id` filtered by `accident_date`
+   from January 1 through December 31, 2024. Each question starts from the
+   full table, independently of previous filters. If the proposed plan is
+   wrong, edit the question or use the manual controls.
+5. **Run calculation** uses the same local Python executor as a manual plan.
+   The expected answer is two vehicles across three rows. Reopening the
+   calculation from history needs no further model request.
+
+The model sees no cell samples. It can misspell a category or pick a valid
+but unintended column. Check the filters and source rows. **Model request**
+shows measured latency, attempts and available token counts before you run.
+
+### Local CPU option
+
+If a local provider fails to allocate its CPU weight repacking buffer,
+you can run a compatible Qwen GGUF file with `llama-server` directly.
+The following configuration was used for a local smoke test. Replace
+the model path with the location of your installed file.
+
+```sh
+llama-server -m /path/to/qwen3.5-4b.gguf --alias qwen3.5:4b --host 127.0.0.1 --port 11438 --no-repack --no-warmup --no-webui --log-disable --reasoning off -c 4096 -b 64 -ub 32 -t 3 -np 1 --sleep-idle-seconds 60
+```
+
+In the API terminal, set the following process variables before starting
+FastAPI with `TABLE_AI=1`. The placeholder key overrides any remote key
+in the project settings. The first request after idle sleep can take longer.
+
+```powershell
+$env:API_URL = "http://127.0.0.1:11438/v1"
+$env:MODEL = "qwen3.5:4b"
+$env:API_KEY = "local"
+```
+
 ## Revisit a calculation
 
-Select **History** next to the row count on an upload or in the sample
-question bar. The drawer lists up to 20 distinct calculations, newest first.
+Select **History** in the question bar. The drawer lists up to 20 distinct calculations, newest first.
 Each entry shows the local time, measure, filters and result. With six or
 more entries, search by title, filter text or displayed value.
 

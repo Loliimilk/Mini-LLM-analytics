@@ -65,7 +65,7 @@ flowchart LR
     P --> R[Result and matching rows]
 ```
 
-The [planner](src/mini_llm_analytics/planner.py) sends the question, instructions
+The [Streamlit sales planner](src/mini_llm_analytics/planner.py) sends the question, instructions
 and a fixed schema. Uploaded rows stay in the app. Keep sensitive details out of
 the question. The [sales contract](src/mini_llm_analytics/schemas.py) allows
 five operations and two dimensions. The app never executes model-generated code.
@@ -83,13 +83,17 @@ which rows each filter actually selected.
 
 The [local FastAPI service](docs/local-api.md) exposes the same table engine
 over HTTP. Open a file, review column types, submit a structured plan and
-inspect a page of matching rows. The API runs without a model or API key.
+inspect a page of matching rows. Manual analysis works without a model or API key.
 The [React workspace](frontend/README.md) lets you check column types,
 filter an uploaded table and compare groups. Try the
 [vehicle log walkthrough](frontend/README.md#analyze-an-upload).
 Switch from counting accidents to counting vehicles, then inspect the
 source rows behind each result. Reopen earlier calculations from the
 [history drawer](frontend/README.md#revisit-a-calculation) in the same tab.
+For [optional natural language questions](frontend/README.md#ask-about-an-upload),
+review the question and column labels before sharing them with a model.
+Inspect the proposed measure, filters and grouping before running the
+calculation locally. This workflow is separate from the sales evaluation above.
 
 The separate [legacy experiment](experiments/legacy_agent/README.md) can execute
 generated Python without a sandbox. Keep it out of deployments.

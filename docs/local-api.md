@@ -1,8 +1,9 @@
 # Local table API
 
 The FastAPI application runs structured calculations on one table per session.
-It uses the same loader, profiler and executor as the Python examples. It does
-not call a model. The Streamlit UI still works independently.
+It uses the same loader, profiler and executor as the Python examples.
+Manual operations work offline. Only the optional `POST /plan` endpoint
+can call a configured model. The Streamlit UI still works independently.
 
 ## Start the server
 
@@ -69,6 +70,8 @@ Paths below start with `/api/v1`. Opening a table returns HTTP 201 and
 | `GET /table` | None | Current revision, row count and column metadata |
 | `POST /table/preview` | Column ID, current revision and proposed reading | Distinct and missing counts and up to five nonblank original and interpreted values |
 | `PATCH /table` | One column edit | Updated profile with a new revision |
+| `GET /planner` | None | Availability and, when enabled, the host, model and loopback flag |
+| `POST /plan` | Approved question, labels and revision | Proposed plan for review or a nonnumeric decision |
 | `POST /query` | A [table plan](table-queries.md#build-a-plan) | Applied plan, counts, overall value, unit and groups |
 | `POST /rows?offset=0&limit=25` | The same plan | Matching rows in file order, up to 100 per request |
 | `DELETE /table` | None | HTTP 204 and release of the session |
@@ -104,6 +107,52 @@ flag for the selected measure. Offset is zero-based within the matching rows.
 Profiles contain column names. Plans, group keys and row pages can expose
 private values. Avoid logging responses.
 
+## Optional question planning
+
+The server reads provider settings at startup only if the process environment
+contains `TABLE_AI=1`. See [the browser workflow](../frontend/README.md#ask-about-an-upload).
+Invalid configuration leaves manual operations available. Keep the server
+on a trusted machine. A local process with API access can create its own
+session and submit approved requests. These can incur provider charges.
+
+With the same bearer token used for the vehicle log, read `GET /planner`.
+If enabled, review the data before sending a request like this one to
+`POST /plan`. Replace the revision, host and model with the values from
+the current session and provider. Use the actual IDs from the profile.
+
+```json
+{
+  "revision": "<current revision>",
+  "host": "127.0.0.1",
+  "model": "qwen3.5:4b",
+  "approved": true,
+  "question": "How many distinct vehicle IDs had an accident in 2024?",
+  "columns": [
+    {"id": "c1", "label": "vehicle_id"},
+    {"id": "c3", "label": "accident_date"}
+  ]
+}
+```
+
+The question is limited to 500 characters. Supply 1–64 different columns
+with unique printable labels of up to 80 characters. The provider receives
+the question and the selected IDs, labels, types and confirmation flags,
+along with fixed instructions and the output schema. The service never
+attaches cell samples, value lists, paths, filenames, revisions or session
+tokens. A question or label can itself contain private information.
+
+The server binds the draft to the current revision, checks every reference
+against the selected subset and rejects incompatible operations and operands.
+It checks the session again after the model returns. A `review` response
+includes a plan for inspection. Submit the approved plan to `POST /query`
+and `POST /rows` as for manual analysis. The `clarify` and `unsupported`
+responses carry a null plan. No model-generated code or expressions run.
+Validation cannot establish whether the model understood the question.
+
+Latency covers the provider call including retries. At most one SDK retry
+is allowed. Token counts describe the final completion when available.
+No monetary cost is inferred from a missing rate or missing token count.
+
 ## Failure handling
 
 HTTP 200 can still mean `no_matching_rows`, `no_values` or `incompatible_units`.
@@ -116,11 +165,13 @@ Display the status before formatting a result. A zero value is a valid result.
 | 409 | Fetch the current profile and rebuild the plan or edit. |
 | 413 or 415 | Check the body size or upload media type. |
 | 422 | Check the request, file structure, conversion or plan. The API omits raw validation inputs. |
-| 503 | Close an unused table before opening another. |
+| 502 | The provider failed or its response was invalid. Check the provider or rephrase the question. |
+| 503 | Close an unused table for a capacity error. For a disabled planner, use the manual controls. |
+| 504 | The model timed out. Retry or switch to manual analysis. |
 
 The process holds at most four sessions. After 30 idle minutes the token
 expires. Expired entries are removed on the next session operation. Closing
 a tab alone does not release a table. Explicitly delete old sessions when
 switching files. Restarting the process discards all sessions.
 
-Run `uv run --locked pytest tests/test_api.py` for the HTTP contract tests.
+Run `uv run --locked pytest tests/test_api.py tests/test_table_planner.py` for the HTTP contract tests.
