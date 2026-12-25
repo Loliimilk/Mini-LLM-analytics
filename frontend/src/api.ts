@@ -221,3 +221,50 @@ export function messageFor(error: unknown) {
     ? error.message
     : "Could not reach the local analytics API.";
 }
+
+export type PlannerInfo =
+  | { enabled: false }
+  | { enabled: true; host: string; model: string; local: boolean };
+export interface Proposal {
+  status: "review" | "clarify" | "unsupported";
+  plan: Plan | null;
+  latency_ms: number;
+  attempts: number;
+  input_tokens: number | null;
+  output_tokens: number | null;
+}
+export function plannerInfo(session: Session) {
+  return request<PlannerInfo>(
+    "planner",
+    { headers: authorization(session) },
+    session,
+  );
+}
+export function proposePlan(
+  session: Session,
+  provider: Extract<PlannerInfo, { enabled: true }>,
+  question: string,
+  columns: { id: string; label: string }[],
+  signal: AbortSignal,
+) {
+  return request<Proposal>(
+    "plan",
+    {
+      method: "POST",
+      headers: {
+        ...authorization(session),
+        "Content-Type": "application/json",
+      },
+      signal: AbortSignal.any([signal, AbortSignal.timeout(210000)]),
+      body: JSON.stringify({
+        question,
+        columns,
+        revision: session.profile.revision,
+        host: provider.host,
+        model: provider.model,
+        approved: true,
+      }),
+    },
+    session,
+  );
+}

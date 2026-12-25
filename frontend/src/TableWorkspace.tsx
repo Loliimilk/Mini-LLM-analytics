@@ -24,6 +24,7 @@ import { Header, type OpenTable, type UploadedTable } from "./Files";
 import f from "./files.module.css";
 import s from "./workspace.module.css";
 
+import { TableQuestion } from "./TableQuestion";
 import { HistoryButton } from "./HistoryDrawer";
 import { planKey, tableEntry, useHistory } from "./history";
 import { AnalysisControls } from "./AnalysisControls";
@@ -217,6 +218,18 @@ function Analysis({
         </div>
       )}
       <section inert={busy} aria-busy={busy}>
+        <TableQuestion
+          session={session}
+          apply={run}
+          history={
+            <HistoryButton
+              file={fileName}
+              history={history}
+              current={report ? planKey(plan) : undefined}
+              restore={run}
+            />
+          }
+        />
         <div className={a.heading}>
           <div>
             <h1>{report ? titleFor(profile, plan) : "Table overview"}</h1>
@@ -247,12 +260,6 @@ function Analysis({
                   )}
                 </>
               )}
-              <HistoryButton
-                file={fileName}
-                history={history}
-                current={report ? planKey(plan) : undefined}
-                restore={run}
-              />
             </div>
           </div>
           <AnalysisControls session={session} plan={plan} apply={run} />

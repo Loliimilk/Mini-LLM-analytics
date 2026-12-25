@@ -1,0 +1,79 @@
+.ask.ask {
+  margin-bottom: 26px;
+}
+.question {
+  font-weight: 550;
+  color: var(--ink);
+  white-space: pre-wrap;
+}
+.provider {
+  display: grid;
+  gap: 2px;
+  font-size: 15px;
+}
+.provider span,
+.hint {
+  color: var(--muted);
+  font-size: 14px;
+}
+.fields {
+  display: grid;
+  gap: 7px;
+  max-height: min(230px, 34dvh);
+  overflow: auto;
+  overscroll-behavior: contain;
+  margin-inline: -5px;
+  padding: 6px 5px;
+}
+.fields > div {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 20px minmax(0, 1fr) 132px;
+  gap: 10px;
+}
+.fields input[type="checkbox"] {
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.fields input[type="text"] {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 5px 8px;
+  font-size: 15px;
+}
+.fields small {
+  color: var(--muted);
+  font-size: 14px;
+}
+.fields div:has(:disabled) {
+  opacity: 0.65;
+}
+.plan {
+  border-block: 1px solid var(--rule);
+  margin: 14px 0;
+}
+.plan p,
+.hint p {
+  font-size: 15px;
+}
+.hint summary {
+  color: var(--accent);
+}
+.actions {
+  margin-top: 14px;
+}
+@media (max-width: 500px) {
+  .fields > div {
+    grid-template-columns: 20px minmax(0, 1fr);
+    row-gap: 1px;
+  }
+  .fields small {
+    grid-column: 2;
+  }
+  .ask.ask {
+    margin-bottom: 12px;
+  }
+}
