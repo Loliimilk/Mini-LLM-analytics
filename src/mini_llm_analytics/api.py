@@ -1,0 +1,297 @@
+"""Local HTTP interface to the existing deterministic table engine."""
+
+from datetime import date
+from decimal import Decimal
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Body, Depends, FastAPI, Query, Request, Response
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from pydantic import BaseModel, ConfigDict, Field
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+
+from mini_llm_analytics.loader import MAX_FILE_MIB, DataError, read_table
+from mini_llm_analytics.profiler import Reading, TableProfile, profile_table
+from mini_llm_analytics.sample import sample_bytes
+from mini_llm_analytics.schemas import ColumnId, TablePlan
+from mini_llm_analytics.sessions import (
+    SessionCapacity,
+    SessionUnavailable,
+    StaleRevision,
+    TableSessions,
+)
+from mini_llm_analytics.table_executor import GroupResult, TableResult, execute_table
+
+PREFIX = "/api/v1"
+UPLOAD_LIMIT = MAX_FILE_MIB * 1024**2
+PLAN_LIMIT = 64 * 1024
+
+
+class ColumnInfo(BaseModel):
+    id: str
+    name: str
+    inferred: Reading
+    reading: Reading
+    kind: str
+    confirmed: bool
+    missing: int
+    distinct: int
+    unit: str | None
+    unit_source: str | None
+
+
+class Profile(BaseModel):
+    revision: str
+    total_rows: int
+    columns: list[ColumnInfo]
+
+
+class OpenedTable(BaseModel):
+    token: str = Field(repr=False)
+    profile: Profile
+
+
+class ColumnEdit(BaseModel):
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
+
+    revision: str = Field(pattern=r"^[a-f0-9]{32}$")
+    column: ColumnId
+
+
+class ReadingEdit(ColumnEdit):
+    reading: Reading
+
+
+class UnitEdit(ColumnEdit):
+    unit: str | None = Field(default=None, max_length=64)
+    source: ColumnId | None = None
+
+
+class Calculation(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    status: Literal["success", "no_matching_rows", "no_values", "incompatible_units"]
+    plan: TablePlan
+    total_rows: int
+    matched_rows: int
+    contributing_rows: int
+    value: int | Decimal | None
+    unit: str | None
+    groups: tuple[GroupResult, ...]
+
+
+class SourceRow(BaseModel):
+    number: int
+    cells: tuple[str | int | date | Decimal | bool | None, ...]
+    contributes: bool
+
+
+class RowPage(BaseModel):
+    revision: str
+    matched_rows: int
+    offset: int
+    rows: list[SourceRow]
+
+
+class Problem(BaseModel):
+    code: str
+    message: str
+
+
+def _problem(status: int, code: str, message: str) -> JSONResponse:
+    return JSONResponse(
+        status_code=status,
+        content={"code": code, "message": message},
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+def _profile(table: TableProfile) -> Profile:
+    # Never serialize the raw DataFrame or the column values into a profile.
+    return Profile(
+        revision=table.revision,
+        total_rows=len(table.raw),
+        columns=[
+            ColumnInfo(
+                id=c.id,
+                name=c.name,
+                inferred=c.inferred,
+                reading=c.reading,
+                kind=c.reading.kind,
+                confirmed=c.confirmed,
+                missing=c.missing,
+                distinct=c.distinct,
+                unit=c.unit,
+                unit_source=c.unit_source,
+            )
+            for c in table.columns
+        ],
+    )
+
+
+class InvalidPlan(Exception):
+    """The proposed operation is incompatible with this profile."""
+
+
+def _calculate(table: TableProfile, plan: TablePlan) -> TableResult:
+    result = execute_table(table, plan)
+    if result.status == "invalid_plan":
+        raise InvalidPlan
+    if result.status == "stale_plan":
+        raise StaleRevision
+    return result
+
+
+Bearer = Annotated[HTTPAuthorizationCredentials | None, Depends(HTTPBearer(auto_error=False))]
+
+
+def _token(bearer: Bearer) -> str:
+    if bearer is None:
+        raise SessionUnavailable
+    return bearer.credentials
+
+
+Token = Annotated[str, Depends(_token)]
+
+
+def create_app() -> FastAPI:
+    sessions = TableSessions()
+    app = FastAPI(
+        title="Mini-LLM Analytics",
+        version="1.0.0",
+        docs_url=None,
+        redoc_url=None,
+        max_body_size=PLAN_LIMIT,
+    )
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1"])
+    router = APIRouter(prefix=PREFIX, responses={403: {"model": Problem}})
+    table_errors = {
+        401: {"model": Problem},
+        409: {"model": Problem},
+        413: {"model": Problem},
+        422: {"model": Problem},
+    }
+
+    @app.middleware("http")
+    async def local_requests(request: Request, call_next):
+        if request.headers.get("sec-fetch-site") == "cross-site":
+            return _problem(403, "cross_site", "Use the local app to access this API.")
+        if request.url.path == PREFIX + "/tables" and request.method == "POST":
+            media = request.headers.get("content-type", "").split(";")[0].strip().lower()
+            if media != "application/octet-stream":
+                return _problem(415, "invalid_media_type", "Send the file as raw bytes.")
+        response = await call_next(request)
+        if response.status_code == 413:
+            return _problem(413, "body_too_large", "Reduce the request size and try again.")
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    @app.exception_handler(RequestValidationError)
+    async def invalid_request(request, exc):
+        # FastAPI's default detail can contain the original body or filter values.
+        return _problem(422, "invalid_request", "Check the request fields and types.")
+
+    @app.exception_handler(DataError)
+    async def invalid_data(request, exc):
+        return _problem(422, "invalid_data", str(exc))
+
+    @app.exception_handler(InvalidPlan)
+    async def invalid_plan(request, exc):
+        return _problem(422, "invalid_plan", "Check the operation, columns and filter values.")
+
+    @app.exception_handler(StaleRevision)
+    async def stale(request, exc):
+        return _problem(409, "stale_revision", "Refresh the profile and rebuild the plan.")
+
+    @app.exception_handler(SessionUnavailable)
+    async def unavailable(request, exc):
+        response = _problem(401, "session_unavailable", "Open a table to start a new session.")
+        response.headers["WWW-Authenticate"] = "Bearer"
+        return response
+
+    @app.exception_handler(SessionCapacity)
+    async def capacity(request, exc):
+        return _problem(503, "session_capacity", "Close an open table and try again.")
+
+    @router.get("/health")
+    def health() -> dict[str, str]:
+        return {"status": "ok"}
+
+    @router.post(
+        "/tables",
+        status_code=201,
+        max_body_size=UPLOAD_LIMIT,
+        responses={s: {"model": Problem} for s in (413, 415, 422, 503)},
+    )
+    def upload(
+        format: Literal["csv", "xlsx", "xls"],
+        data: Annotated[bytes, Body(media_type="application/octet-stream")],
+    ) -> OpenedTable:
+        """Open one file without putting its name or local path in the URL."""
+        table = profile_table(read_table(data, f"upload.{format}"))
+        return OpenedTable(token=sessions.open(table), profile=_profile(table))
+
+    @router.post("/samples/sales", status_code=201, responses={503: {"model": Problem}})
+    def sales() -> OpenedTable:
+        """Open a fresh copy of the bundled synthetic USD table."""
+        table = profile_table(read_table(sample_bytes(), "sales.csv")).with_unit("c3", "USD")
+        return OpenedTable(token=sessions.open(table), profile=_profile(table))
+
+    @router.get("/table", responses={401: {"model": Problem}})
+    def profile(token: Token) -> Profile:
+        return _profile(sessions.get(token))
+
+    @router.delete("/table", status_code=204, responses={401: {"model": Problem}})
+    def close(token: Token) -> Response:
+        sessions.close(token)
+        return Response(status_code=204)
+
+    @router.patch("/table", responses=table_errors)
+    def edit(token: Token, change: ReadingEdit | UnitEdit) -> Profile:
+        """Confirm a reading or assign a unit to a numeric column."""
+        table = sessions.get(token)
+        if table.revision != change.revision:
+            raise StaleRevision
+        if isinstance(change, ReadingEdit):
+            updated = table.with_reading(change.column, change.reading)
+        else:
+            updated = table.with_unit(change.column, change.unit, source=change.source)
+        sessions.replace(token, change.revision, updated)
+        return _profile(updated)
+
+    @router.post("/query", responses=table_errors)
+    def query(token: Token, plan: TablePlan) -> Calculation:
+        """Calculate a validated plan without returning any source rows."""
+        return Calculation.model_validate(_calculate(sessions.get(token), plan))
+
+    @router.post("/rows", responses=table_errors)
+    def rows(
+        token: Token,
+        plan: TablePlan,
+        offset: Annotated[int, Query(ge=0)] = 0,
+        limit: Annotated[int, Query(ge=1, le=100)] = 25,
+    ) -> RowPage:
+        """Read typed cells for one page in source order using the same plan."""
+        table = sessions.get(token)
+        result = _calculate(table, plan)
+        excluded = set(result.excluded_rows)
+        return RowPage(
+            revision=table.revision,
+            matched_rows=len(result.row_numbers),
+            offset=offset,
+            rows=[
+                SourceRow(
+                    number=n,
+                    cells=tuple(c.values[n - 1] for c in table.columns),
+                    contributes=n not in excluded,
+                )
+                for n in result.row_numbers[offset : offset + limit]
+            ],
+        )
+
+    app.include_router(router)
+    return app
+
+
+app = create_app()
