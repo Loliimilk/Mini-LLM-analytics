@@ -159,3 +159,159 @@ test("long headers and filenames fit a narrow screen, and rows beyond 100 are ac
   await button(page, "Confirm type").click();
   await expect(page.getByText("1–10 of 101 rows")).toBeVisible();
 });
+
+async function choose(page: Page, name: string, label: string) {
+  await page
+    .getByRole("dialog")
+    .getByRole("combobox", { name, exact: true })
+    .selectOption({ label });
+}
+async function measure(page: Page, operation: string, column?: string) {
+  await button(page, "Measure").click();
+  await choose(page, "Calculation", operation);
+  if (column) await choose(page, "Column", column);
+  await button(page, "Apply").click();
+}
+const result = (page: Page) =>
+  page.getByRole("region", { name: "Calculation result" });
+const source = (page: Page) =>
+  page.getByRole("region", { name: "Source rows" });
+
+test("vehicle log distinguishes incidents, unique vehicles and missing costs", async ({
+  page,
+}) => {
+  await activate(page, text);
+  await button(page, "Group by").click();
+  await choose(page, "Column", "accident_date");
+  await choose(page, "Interval", "Year");
+  await button(page, "Apply").click();
+  await expect(result(page).locator("strong").first()).toHaveText("4");
+  await expect(
+    result(page).getByRole("row").nth(1).getByRole("cell").last(),
+  ).toHaveText("3");
+  await measure(page, "Count distinct", "vehicle_id");
+  await expect(
+    page.getByRole("heading", { name: /^Distinct values/ }),
+  ).toBeVisible();
+  await expect(result(page)).toHaveCount(1);
+  await expect(result(page).locator("strong").first()).toHaveText("3");
+  await expect(
+    result(page).getByRole("row").nth(1).getByRole("cell").last(),
+  ).toHaveText("2");
+  await expect(page.locator("option[value=donut]")).toHaveCount(0);
+  await measure(page, "Average", "repair_cost");
+  await expect(result(page).locator("strong").first()).toHaveText("400");
+  await expect(source(page).getByText("Excluded")).toBeVisible();
+  await expect(result(page).getByText("—")).toBeVisible();
+  await button(page, "2025").click();
+  await button(page, "Filter to this group").click();
+  await expect(
+    page.getByText("All matching values are missing."),
+  ).toBeVisible();
+  await expect(source(page).getByRole("row")).toHaveCount(2);
+  await button(page, "Remove accident_date ≥ 2025-01-01").click();
+  await expect(result(page).locator("strong").first()).toHaveText("400");
+  await button(page, "Edit repair_cost").click();
+  await button(page, "Confirm type").click();
+  await expect(
+    page.getByRole("heading", { name: "Table overview" }),
+  ).toBeVisible();
+  await expect(result(page)).toHaveCount(0);
+  await expect(button(page, "Filters")).toBeVisible();
+});
+
+test("vehicle log supports interactive group slices and compact mobile filters", async ({
+  page,
+}) => {
+  await activate(page, text);
+  await button(page, "Group by").click();
+  await choose(page, "Column", "vehicle_id");
+  await button(page, "Apply").click();
+  await expect(result(page).locator("circle")).toHaveCount(3);
+  await page.mouse.move(0, 0);
+  await page.setViewportSize({ width: 320, height: 590 });
+  await button(page, "001").click();
+  await button(page, "Filter to this group").click();
+  await expect(source(page).getByRole("row")).toHaveCount(3);
+  await button(page, "vehicle_id is 001").click();
+  await button(page, "+ Add filter").click();
+  await page
+    .getByLabel("Filter column", { exact: true })
+    .last()
+    .selectOption({ label: "repair_cost" });
+  await page.getByLabel("Comparison").last().selectOption("gt");
+  await page.getByLabel("Filter value").last().fill("500");
+  await expect(page.getByRole("dialog")).toBeInViewport({ ratio: 1 });
+  expect(
+    await page
+      .getByRole("dialog")
+      .evaluate((node) =>
+        [node, ...node.querySelectorAll("div")].every(
+          (el) => el.scrollWidth <= el.clientWidth,
+        ),
+      ),
+  ).toBe(true);
+  await button(page, "Apply").click();
+  await expect(page.getByText("No rows match these filters.")).toBeVisible();
+  await expect(source(page)).toHaveCount(0);
+  expect(
+    await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth <=
+        document.documentElement.clientWidth,
+    ),
+  ).toBe(true);
+  await button(page, "Reset").click();
+  await expect(source(page).getByRole("row")).toHaveCount(5);
+});
+
+test("mixed currencies require a single unit and a real zero remains visible", async ({
+  page,
+}) => {
+  await activate(page, "price,currency\n0,USD\n25,EUR\n30,EUR");
+  await measure(page, "Sum", "price");
+  await expect(
+    page.getByText(/Units are missing or inconsistent/),
+  ).toBeVisible();
+  await button(page, "Filters").click();
+  await choose(page, "Filter column", "currency");
+  await page.getByLabel("Filter value").fill("USD");
+  await button(page, "Apply").click();
+  await expect(result(page).locator("strong")).toHaveText("0 USD");
+  await expect(source(page).getByRole("row")).toHaveCount(2);
+});
+test("row and group paging are independent and failed changes preserve the last result", async ({
+  page,
+}) => {
+  const rows = Array.from({ length: 26 }, (_, i) =>
+    [i + 1, i % 2 === 0].join(","),
+  );
+  await activate(page, ["score,available", ...rows].join("\n"));
+  await button(page, "Group by").click();
+  await choose(page, "Column", "score");
+  await button(page, "Apply").click();
+  await button(page, "Next groups").click();
+  await expect(page.getByText("11–20 of 26 groups")).toBeVisible();
+  await expect(page.getByText("1–10 of 26 rows")).toBeVisible();
+  await button(page, "Filters").click();
+  await choose(page, "Filter column", "available");
+  await choose(page, "Filter value", "false");
+  await button(page, "Apply").click();
+  await expect(page.getByText("1–10 of 13 groups")).toBeVisible();
+  await button(page, "Next rows").click();
+  await expect(page.getByText("11–13 of 13 rows")).toBeVisible();
+  await expect(source(page).getByRole("row")).toHaveCount(4);
+  await expect(source(page).getByRole("cell", { name: "false" })).toHaveCount(
+    3,
+  );
+  await page.route("**/api/v1/query", (route) => route.abort(), { times: 1 });
+  await measure(page, "Maximum", "score");
+  await expect(page.getByRole("alert")).toContainText(
+    "Could not apply changes",
+  );
+  await expect(page.getByText("11–13 of 13 rows")).toBeVisible();
+  await measure(page, "Maximum", "score");
+  await expect(result(page).locator("strong").first()).toHaveText("26");
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(page.getByText("1–10 of 13 rows")).toBeVisible();
+});
