@@ -3,10 +3,10 @@
 This is the browser client for the [local table API](../docs/local-api.md).
 The sales sample is interactive. Filter by status and category, change the
 measure or grouping, inspect the contributing deals and export the selected
-sample rows. History is kept in memory for the current tab.
+sample rows. Both the sample and uploaded tables have a history drawer.
 
 **Ask** matches the questions listed under **Examples**. These are preset
-plans. The client makes no LLM calls. Preset questions, history and export
+plans. The client makes no LLM calls. Preset questions and export
 are available on the sales sample. Uploaded tables use the controls below.
 To use the existing sales AI workflow, run [Streamlit](../README.md#try-it-without-an-api-key).
 
@@ -56,6 +56,28 @@ of nonnegative parts of a total, such as row counts. Bars compare values
 including averages. Negative values and all-zero series use a table.
 Groups and source rows have independent pages. See the
 [calculation rules](../docs/table-queries.md) for limits and unit handling.
+
+## Revisit a calculation
+
+Select **History** next to the row count on an upload or in the sample
+question bar. The drawer lists up to 20 distinct calculations, newest first.
+Each entry shows the local time, measure, filters and result. With six or
+more entries, search by title, filter text or displayed value.
+
+- Select an earlier entry to run its plan again against the current table.
+  The chart and source rows start from their default view. Running the same
+  calculation again moves it to the top, even if the filters changed order.
+- **Reset** on an upload keeps history. Removing an entry or choosing
+  **Clear history** keeps the displayed result. **Undo** restores the last
+  deletion while the drawer is open.
+- Cancelling a file preview leaves the current history intact. Accepting a
+  replacement file, saving a column type or reloading the page starts fresh.
+  If the API reports an expired upload session, upload the file again.
+
+History lives in the current tab's memory. It contains plans, including
+filter values, and result summaries. The client keeps source rows and
+session tokens out of these entries and does not persist them in browser
+storage. Close the drawer before sharing your screen if filters are private.
 
 ## Run locally
 

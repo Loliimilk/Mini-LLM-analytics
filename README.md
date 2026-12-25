@@ -88,7 +88,8 @@ The [React workspace](frontend/README.md) lets you check column types,
 filter an uploaded table and compare groups. Try the
 [vehicle log walkthrough](frontend/README.md#analyze-an-upload).
 Switch from counting accidents to counting vehicles, then inspect the
-source rows behind each result.
+source rows behind each result. Reopen earlier calculations from the
+[history drawer](frontend/README.md#revisit-a-calculation) in the same tab.
 
 The separate [legacy experiment](experiments/legacy_agent/README.md) can execute
 generated Python without a sandbox. Keep it out of deployments.
