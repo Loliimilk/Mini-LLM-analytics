@@ -1,7 +1,7 @@
 import { calculate, getRows, type Plan, type Session } from "./api";
 
 export type Selection = {
-  operation: Plan["operation"];
+  operation: "sum" | "average" | "count_rows";
   group: "category" | "status" | "";
   status: string;
   category: string;
@@ -121,10 +121,17 @@ export async function loadReport(session: Session, selection: Selection) {
     throw new Error("Incomplete sample result");
   }
   const groups = result.groups
-    .map((group) => ({
-      ...group,
-      average: averages?.groups.find((other) => other.key === group.key)?.value,
-    }))
+    .map((group) => {
+      if (typeof group.key !== "string" || group.value === null)
+        throw new Error("Invalid sample group");
+      return {
+        ...group,
+        key: group.key,
+        value: group.value,
+        average: averages?.groups.find((other) => other.key === group.key)
+          ?.value,
+      };
+    })
     .sort((a, b) => Number(b.value) - Number(a.value));
   return {
     selection,

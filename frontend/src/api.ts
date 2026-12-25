@@ -22,30 +22,45 @@ export interface Session {
   profile: Profile;
 }
 
+export type Operation =
+  "count_rows" | "count_distinct" | "sum" | "average" | "min" | "max";
+export type Operator =
+  "eq" | "gt" | "gte" | "lt" | "lte" | "is_missing" | "is_present";
+export type Cell = string | number | boolean | null;
+export interface Condition {
+  column: string;
+  operator: Operator;
+  value?: Exclude<Cell, null>;
+}
+
 export interface Plan {
   revision: string;
-  operation: "sum" | "average" | "count_rows";
+  operation: Operation;
   column?: string;
-  group_by?: { column: string };
-  filters: { column: string; operator: "eq"; value: string }[];
+  group_by?: { column: string; interval?: "value" | "year" };
+  filters: Condition[];
 }
 
 export interface Group {
-  key: string;
-  value: string | number;
+  key: Cell;
+  value: string | number | null;
   matched_rows: number;
+  contributing_rows: number;
 }
 
 export interface Calculation {
   status: "success" | "no_matching_rows" | "no_values" | "incompatible_units";
   value: string | number | null;
   matched_rows: number;
+  contributing_rows: number;
+  unit: string | null;
   groups: Group[];
 }
 
 export interface Row {
   number: number;
-  cells: (string | number | boolean | null)[];
+  cells: Cell[];
+  contributes: boolean;
 }
 
 export class ApiError extends Error {
