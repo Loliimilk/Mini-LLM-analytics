@@ -132,6 +132,7 @@ the current session and provider. Use the actual IDs from the profile.
   "model": "qwen3.5:4b",
   "approved": true,
   "question": "How many distinct vehicle IDs had an accident in 2024?",
+  "row_definition": "One accident for one vehicle.",
   "columns": [
     {"id": "c1", "label": "vehicle_id"},
     {"id": "c3", "label": "accident_date"}
@@ -139,24 +140,44 @@ the current session and provider. Use the actual IDs from the profile.
 }
 ```
 
-The question is limited to 500 characters. Supply 1–64 different columns
-with unique printable labels of up to 80 characters. The provider receives
-the question and the selected IDs, labels, types and confirmation flags,
-along with fixed instructions and the output schema. The service never
-attaches cell samples, value lists, paths, filenames, revisions or session
-tokens. A question or label can itself contain private information.
+Supply a question of up to 500 characters and 1–64 different columns with
+unique labels of up to 80 characters. An optional `row_definition` can add
+up to 240 characters explaining what one row represents. Use printable text.
+For a fixed unit, the client can explicitly include `unit` in the corresponding
+column object. The server verifies it against the current profile. Per-row
+unit values cannot be shared this way.
+
+The provider receives the question, selected IDs, labels, types, confirmation
+flags and any approved row definition or units, with fixed instructions and
+the output schema. The server derives types and confirmation flags from the
+current revision. The service never attaches cell samples, lists of values,
+paths, filenames, revisions or session tokens. User-entered text can still
+contain private information. Review it before submission.
 
 The server binds the draft to the current revision, checks every reference
 against the selected subset and rejects incompatible operations and operands.
 It checks the session again after the model returns. A `review` response
-includes a plan for inspection. Submit the approved plan to `POST /query`
-and `POST /rows` as for manual analysis. The `clarify` and `unsupported`
-responses carry a null plan. No model-generated code or expressions run.
-Validation cannot establish whether the model understood the question.
+includes a plan for inspection and a null `reason`. The client can edit the
+plan locally before submitting it to `POST /query` and `POST /rows`. Both
+routes repeat the same validation used for manual calculations.
+
+The [structured response](../src/mini_llm_analytics/table_planner.py) separates
+row counts from operations that require a target column. A nonnumeric
+decision has only an operation and a reason. The API returns a null plan
+and a fixed reason code. React supplies the explanation locally.
+
+| Status | Allowed reasons | Next step |
+| --- | --- | --- |
+| `clarify` | `date_field`, `date_order`, `identifier`, `column_type`, `scope` | Check the type or specify the missing definition in the next question. |
+| `unsupported` | `missing_data`, `operation` | Review available fields and supported calculations. |
+
+Unexpected properties, mismatched reasons and partial calculations are
+rejected. No model-generated code or expressions run. Validation cannot
+establish whether the model understood the question.
 
 For the sales sample or an upload opened with `profile=sales`, use
 `POST /sales/plan` with the same revision, host, model, approval and question
-fields. Omit `columns`. The provider receives the question and a fixed sales
+fields. Omit `columns` and `row_definition`. The provider receives the question and a fixed sales
 contract including the predefined categories and statuses. The response
 includes a `decision` and timing and token fields. The client maps a numeric
 decision to local column IDs for review and execution. A clarification,

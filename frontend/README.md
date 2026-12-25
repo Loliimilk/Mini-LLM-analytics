@@ -86,18 +86,28 @@ uv run --locked uvicorn mini_llm_analytics.api:app --host 127.0.0.1 --port 8000 
 2. Select **Ask** to review the provider, question and columns. For this question,
    share only `vehicle_id` and `accident_date`. Remote providers start with
    all fields unchecked. You may replace sensitive labels with
-   aliases. Check the question itself for private text, including any
-   original column names inserted by **Examples**.
-3. **Send to model** submits the reviewed question and field descriptions.
+   aliases. An unchanged example uses the selected alias. If you edit
+   the question yourself, check the text for private names.
+3. Optionally explain what one row represents. For this log, enter
+   **One accident for one vehicle.** Expand **Preview data sent to model**
+   to check the question, column descriptions and any optional context.
+   **Send to model** submits the reviewed data.
    The [API contract](../docs/local-api.md#optional-question-planning)
    describes exactly what leaves the service. Remote requests can cost money.
 4. Check for a distinct count of `vehicle_id` filtered by `accident_date`
    from January 1 through December 31, 2024. Each question starts from the
-   full table, independently of previous filters. If the proposed plan is
-   wrong, edit the question or use the manual controls.
+   full table, independently of previous filters. Use **Measure**, **Filters**
+   or **Group by** to correct the draft locally. **Apply** updates the draft
+   only. **Restore model proposal** discards your edits.
 5. **Run calculation** uses the same local Python executor as a manual plan.
    The expected answer is two vehicles across three rows. Reopening the
    calculation from history needs no further model request.
+
+The review asks you to check distinct counts on unconfirmed fields and
+time filters or groupings when several date or year columns exist.
+Changing the draft resets this confirmation. You can use any local field
+in a correction. Changes are never sent back to the model. A clarification
+or refusal keeps the previous calculation visible and offers no run button.
 
 The model sees no cell samples. It can misspell a category or pick a valid
 but unintended column. Check the filters and source rows. **Model request**

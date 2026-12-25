@@ -19,18 +19,37 @@
 
 ## Review a real model proposal
 
-With [model planning enabled](guide.md#ask-a-question-with-ai), ask
-**How many distinct vehicle IDs had an accident in 2024?** Share just
-`vehicle_id` and `accident_date`. Review the proposal before running it.
+With [model planning enabled](guide.md#ask-a-question-with-ai), try two
+questions on the synthetic log. Review the provider before each request.
+
+1. Ask **How many cars in 2024?** Share the four field descriptions.
+   The question could refer to the sale year or the accident date. If
+   the model guesses, inspect the proposed filters before accepting them.
+2. Ask **How many distinct vehicle IDs had an accident in 2024?** Share
+   just `vehicle_id` and `accident_date`. Enter **One accident for one vehicle.**
+   in the optional row description. Check **Preview data sent to model**.
 
 ![Local Qwen proposal with a distinct count and both date boundaries](media/react-plan.png)
 
-This single request to local Qwen3.5 4B took 63.477 seconds in one attempt.
-It used 366 input tokens and 119 output tokens. The time describes this
-request only. The automated browser suite simulates model responses.
+In an early development run, Qwen proposed a row count with a target column
+for the first question. Validation rejected it. The revised schema separates
+clarifications, refusals, row counts and calculations on a column.
+
+The final browser run with local Qwen3.5 4B produced these two responses.
+
+| Question | Decision | Model time | Attempts | Input / output tokens |
+| --- | --- | ---: | ---: | ---: |
+| Ambiguous | Clarify the date field | 7.318 s | 1 | 586 / 31 |
+| Specific | Count distinct vehicle IDs by accident date range | 24.466 s | 1 | 552 / 129 |
+
+These are individual development requests after tuning. They do not measure
+generalization or typical latency. The automated browser suite simulates
+model responses. No provider fee or hardware cost was measured.
 
 Look for a distinct count and an inclusive range from January 1 through
-December 31 on `accident_date`. Run the calculation and check the IDs.
+December 31 on `accident_date`. Correct any mistakes with **Measure**,
+**Filters** or **Group by**. Confirm the interpretation, then select
+**Run calculation** and check the IDs.
 The three rows are `001`, `001` and `002`. Filtering by `sale_year` instead
 would also give two unique vehicles, but they would be `002` and `003`.
 Checking only the final count would miss that mistake.

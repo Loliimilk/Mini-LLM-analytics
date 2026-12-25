@@ -76,11 +76,13 @@ flowchart LR
     P --> A[Result and matching rows]
 ```
 
-The [general planner](src/mini_llm_analytics/table_planner.py) receives the question
-and selected field descriptions. You can rename sensitive labels. The
-[sales planner](src/mini_llm_analytics/planner.py) uses a fixed schema.
-Neither attaches rows or filenames. Questions and labels can contain private
-information. The application never executes model-generated code.
+The [general planner](src/mini_llm_analytics/table_planner.py) receives the question,
+selected field descriptions and optional context about what a row means.
+Preview the data, rename sensitive labels and correct the proposed calculation
+locally before running it. The [sales planner](src/mini_llm_analytics/planner.py)
+uses a fixed schema. Neither attaches rows or filenames. Questions, labels
+and row descriptions can contain private information. The application
+never executes model-generated code.
 
 The [local API](docs/local-api.md) checks column IDs, types, operations and
 the table revision. The [shared executor](docs/table-queries.md) calculates

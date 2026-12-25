@@ -1,8 +1,8 @@
 # General table acceptance cases
 
-These synthetic examples define what a future table planner should do. The app
-can inspect general tables locally. The [Python API](../../docs/table-queries.md)
-executes manual plans. The live planner still requires the sales profile.
+These synthetic examples define expected behavior for the
+[general planner](../../docs/local-api.md#optional-question-planning).
+The [Python API](../../docs/table-queries.md) executes manual and reviewed plans.
 The existing [sales evaluation](../README.md)
 and its archived runs are independent of these cases.
 
@@ -51,7 +51,7 @@ in this split. Record all future live attempts and flag any reuse for tuning.
 an expected interpretation after any needed confirmation. A raw upload starts
 without a business definition. The same vehicle CSV has two profiles to test this.
 
-For a future model request, allow the question, approved row definition and
+For a model request, allow the question, approved row definition and
 only the labels in `share` with their IDs, roles and known units. Keep file paths,
 cell values, excluded headers, examples, answers and row indices local. Approval
 for these synthetic profiles does not grant permission to share user uploads.

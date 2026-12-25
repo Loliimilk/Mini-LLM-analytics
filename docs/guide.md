@@ -96,8 +96,9 @@ provider settings. Manual controls and sales presets always work offline.
 
 The sales request includes your question and fixed instructions and schema.
 On a [general upload](../frontend/README.md#ask-about-an-upload), review the
-column labels or aliases you share. Neither workflow attaches cell samples,
-filenames or computed totals. Keep private details out of your question.
+column labels or aliases, optional row definition and any fixed units you
+choose to share. Neither workflow attaches cell samples, filenames or computed
+totals. Keep private details out of your question and optional description.
 Each question starts from the entire table. Rephrase ambiguous questions in full.
 
 The SDK can retry a transient failure once. The connection timeout is 5 seconds.
