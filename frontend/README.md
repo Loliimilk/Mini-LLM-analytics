@@ -5,11 +5,21 @@ The sales sample is interactive. Filter by status and category, change the
 measure or grouping, inspect the contributing deals and export the selected
 sample rows. Both the sample and uploaded tables have a history drawer.
 
-On the sales sample, **Ask** matches the preset questions listed under
-**Examples**. Preset questions and export are available on the sample.
-Uploaded tables support optional model-assisted planning through FastAPI.
-Manual controls work without a provider.
-To use the existing sales AI workflow, run [Streamlit](../README.md#try-it-without-an-api-key).
+## Analyze sales
+
+The sample opens on paid sales by category. Select **sales.csv** to download
+all 100 synthetic deals. **Export CSV** saves just the matching sample rows.
+For your own sales data, check **Use sales profile** in **Upload file**
+before choosing a file. The preview keeps only the three validated sales
+fields. The first calculation includes all statuses. Open a file with the
+checkbox off to retain other columns and review their types.
+
+Try **Examples** with either sales table. Matching preset questions run
+offline, including a clarification about paid deals. Other questions need
+[optional planning](#ask-about-an-upload). Review the provider and question
+before sending, then check the proposed calculation. The sales model gets
+a fixed schema with supported labels. It does not get the rows or filename.
+Read the [workflow comparison and limitations](../docs/ui-parity.md).
 
 ## Review a table
 
@@ -182,13 +192,13 @@ To use an existing Chrome installation, skip the browser download and set
 
 ## Data flow
 
-The React components use `sales.ts` for the sample and `analysis.ts` for
-uploaded tables. Plans refer to column IDs and the current profile revision.
+The React components use `sales.ts` for the sales profile and `analysis.ts`
+for general tables. Plans refer to column IDs and the current profile revision.
 `api.ts` sends the same plan for the result and the source rows, with
 the session token in the authorization header. Python computes aggregates. The browser
 formats amounts, draws SVG sectors and pages through the matching rows.
 The bundled sample fits in one API response of at most 100 rows. This
 assumption is specific to the sample. Uploaded tables have independent
-sessions. The client closes discarded previews and requests one page of
-ten rows at a time for the active upload. Type checks run on the server
+sessions. The client closes discarded previews and requests eight rows per
+page for sales uploads and ten for general tables. Type checks run on the server
 using the same conversion code for preview and confirmation.

@@ -112,7 +112,10 @@ controls and natural-language questions are limited to sales.
 
 ## Sales profile
 
-Select **Use sales profile for uploads** in the sidebar to use Explore, Demo
+In [React](ui-parity.md), select **Use sales profile** in the upload dialog
+before choosing a file. The option applies to that upload only.
+
+In Streamlit, select **Use sales profile for uploads** in the sidebar to use Explore, Demo
 or Ask AI with your own sales data. The selection applies to subsequent uploads
 until turned off. This profile always validates the original cells independently
 of type choices in the overview.
@@ -226,6 +229,8 @@ Tests cover CSV quoting, malformed rows, both Excel formats, sales validation,
 reference totals and file replacement in Streamlit. The tiny XLS fixture contains
 the two synthetic deals above. [CI](../.github/workflows/ci.yml) installs a non-editable
 copy to verify that the package includes its sample file.
+A separate browser job runs [the frontend checks](../frontend/README.md#check-the-build)
+with FastAPI and Chromium. It requires no model or provider credentials.
 
 The [calculation tests](../tests/test_calculations.py) compare the executor
 against Python's standard library on both public tables. Each table covers

@@ -95,6 +95,11 @@ review the question and column labels before sharing them with a model.
 Inspect the proposed measure, filters and grouping before running the
 calculation locally. This workflow is separate from the sales evaluation above.
 
+For the [sales workflow in React](docs/ui-parity.md), open the bundled sample
+or check **Use sales profile** before selecting a compatible file. Review
+the calculation and matching deals, try offline questions or approve a
+question for the configured model. Streamlit remains available during migration.
+
 The separate [legacy experiment](experiments/legacy_agent/README.md) can execute
 generated Python without a sandbox. Keep it out of deployments.
 

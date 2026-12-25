@@ -2,7 +2,7 @@
 
 The FastAPI application runs structured calculations on one table per session.
 It uses the same loader, profiler and executor as the Python examples.
-Manual operations work offline. Only the optional `POST /plan` endpoint
+Manual operations work offline. Only `POST /plan` and `POST /sales/plan`
 can call a configured model. The Streamlit UI still works independently.
 
 ## Start the server
@@ -59,19 +59,22 @@ with httpx.Client(base_url="http://127.0.0.1:8000/api/v1/", trust_env=False) as 
 ## HTTP contract
 
 Paths below start with `/api/v1`. Opening a table returns HTTP 201 and
-`{token, profile}`. Each subsequent table request needs the
+a token, profile and nullable `sales_examples` map. Each subsequent table request needs the
 `Authorization: Bearer <token>` header.
 
 | Method and path | Request | Result |
 | --- | --- | --- |
 | `GET /health` | None | Process readiness |
 | `POST /samples/sales` | None | A new copy of the bundled USD sample |
+| `GET /samples/sales.csv` | None | Original synthetic CSV, independent of the current session |
 | `POST /tables?format=csv` | File bytes with `Content-Type: application/octet-stream` | A new session for a CSV, XLSX or XLS file |
+| `POST /tables?format=csv&profile=sales` | Same file bytes | Validated three-column sales session with offline questions |
 | `GET /table` | None | Current revision, row count and column metadata |
 | `POST /table/preview` | Column ID, current revision and proposed reading | Distinct and missing counts and up to five nonblank original and interpreted values |
 | `PATCH /table` | One column edit | Updated profile with a new revision |
 | `GET /planner` | None | Availability and, when enabled, the host, model and loopback flag |
 | `POST /plan` | Approved question, labels and revision | Proposed plan for review or a nonnumeric decision |
+| `POST /sales/plan` | Approved question and revision for a sales session | Fixed-schema decision for review and request metrics |
 | `POST /query` | A [table plan](table-queries.md#build-a-plan) | Applied plan, counts, overall value, unit and groups |
 | `POST /rows?offset=0&limit=25` | The same plan | Matching rows in file order, up to 100 per request |
 | `DELETE /table` | None | HTTP 204 and release of the session |
@@ -90,8 +93,9 @@ endpoint are private. Their row numbers start at one after the header.
 Conversion error messages use file row numbers including the header.
 For numeric units,
 replace `reading` with `"unit":"USD"` or `"source":"c3"` for a column of
-unit labels. Only the bundled sample receives its fixed USD label automatically
-from the API. See [unit handling](table-queries.md#check-units-and-results)
+unit labels. The sample and explicit [sales uploads](ui-parity.md) receive
+the unit from the validated amount header. General uploads retain the
+original columns. See [unit handling](table-queries.md#check-units-and-results)
 for the executor's checks on currency columns.
 
 A successful edit, including confirmation, invalidates previous plans. Use
@@ -148,6 +152,16 @@ includes a plan for inspection. Submit the approved plan to `POST /query`
 and `POST /rows` as for manual analysis. The `clarify` and `unsupported`
 responses carry a null plan. No model-generated code or expressions run.
 Validation cannot establish whether the model understood the question.
+
+For the sales sample or an upload opened with `profile=sales`, use
+`POST /sales/plan` with the same revision, host, model, approval and question
+fields. Omit `columns`. The provider receives the question and a fixed sales
+contract including the predefined categories and statuses. The response
+includes a `decision` and timing and token fields. The client maps a numeric
+decision to local column IDs for review and execution. A clarification,
+unsupported request or unknown category produces no calculation. Editing
+a column ends eligibility for this endpoint. Reopen the file to validate it
+again. The offline examples in the opening response require no provider.
 
 Latency covers the provider call including retries. At most one SDK retry
 is allowed. Token counts describe the final completion when available.
