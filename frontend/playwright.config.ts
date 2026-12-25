@@ -15,6 +15,7 @@ export default defineConfig({
       command:
         "uv run --locked uvicorn mini_llm_analytics.api:app --host 127.0.0.1 --port 8001 --no-access-log",
       cwd: "..",
+      env: { TABLE_AI: "0" },
       url: "http://127.0.0.1:8001/api/v1/health",
       timeout: 60000,
     },

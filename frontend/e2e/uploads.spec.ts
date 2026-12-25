@@ -468,3 +468,136 @@ test("failed history requests leave the displayed result and current marker inta
   await expect(dialog.getByText("1 calculation")).toBeVisible();
   await expect(dialog).not.toContainText("repair_cost");
 });
+
+test("AI review shares only approved fields and runs the plan through the local engine", async ({
+  page,
+}) => {
+  let revision = "";
+  page.on("response", async (response) => {
+    if (response.url().includes("/tables?format=csv"))
+      revision = (await response.json()).profile.revision;
+  });
+  const provider = {
+    enabled: true,
+    local: false,
+    host: "example.invalid",
+    model: "offline-test",
+  };
+  await page.route("**/api/v1/planner", (route) =>
+    route.fulfill({ json: provider }),
+  );
+  let calls = 0;
+  let queries = 0;
+  page.on("request", (req) => {
+    if (req.url().endsWith("/query")) queries++;
+  });
+  await page.route("**/api/v1/plan", async (route) => {
+    calls++;
+    expect(route.request().postDataJSON()).toEqual({
+      host: provider.host,
+      model: provider.model,
+      approved: true,
+      revision,
+      question: "What is the average cost?",
+      columns: [{ id: "c4", label: "cost" }],
+    });
+    await route.fulfill({
+      json: {
+        status: "review",
+        latency_ms: 25,
+        attempts: 1,
+        input_tokens: 42,
+        output_tokens: 11,
+        plan: {
+          revision,
+          operation: "average",
+          column: "c4",
+          filters: [],
+          group_by: null,
+        },
+      },
+    });
+  });
+  await activate(page, text);
+  await page.getByRole("searchbox").fill("What is the average cost?");
+  await button(page, "Ask").click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("Remote provider");
+  await button(page, "Cancel").click();
+  expect(calls).toBe(0);
+  await button(page, "Ask").click();
+  await expect(button(page, "Send to model")).toBeDisabled();
+  await dialog.getByRole("checkbox", { name: "Share repair_cost" }).check();
+  await dialog
+    .getByRole("textbox", { name: "Label for repair_cost" })
+    .fill("cost");
+  await button(page, "Send to model").click();
+  await expect(dialog).toContainText("Average of repair_cost");
+  expect(queries).toBe(0);
+  await button(page, "Run calculation").click();
+  await expect(result(page).locator("strong")).toHaveText("400");
+  expect(queries).toBe(1);
+  await button(page, "Reset").click();
+  await button(page, "History").click();
+  await dialog.getByRole("button", { name: /Average of repair_cost/ }).click();
+  await expect(result(page).locator("strong")).toHaveText("400");
+  expect(calls).toBe(1);
+});
+
+test("questions stay optional and failed or ambiguous proposals keep the previous calculation", async ({
+  page,
+}) => {
+  await activate(page, text);
+  await measure(page, "Count rows");
+  await expect(result(page).locator("strong")).toHaveText("4");
+  await button(page, "Examples").click();
+  await button(page, "How many rows are in this table?").click();
+  await button(page, "Ask").click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("AI is disabled");
+  await button(page, "Cancel").click();
+  await page.route("**/api/v1/planner", (route) =>
+    route.fulfill({
+      json: {
+        enabled: true,
+        local: true,
+        host: "localhost",
+        model: "offline-test",
+      },
+    }),
+  );
+  let attempts = 0;
+  await page.route("**/api/v1/plan", (route) => {
+    attempts++;
+    if (attempts === 1)
+      return route.fulfill({
+        status: 504,
+        json: { message: "The model timed out." },
+      });
+    return route.fulfill({
+      json: {
+        status: "clarify",
+        plan: null,
+        attempts: 1,
+        latency_ms: 1,
+        input_tokens: null,
+        output_tokens: null,
+      },
+    });
+  });
+  await page.setViewportSize({ width: 320, height: 568 });
+  await button(page, "Ask").click();
+  await expect(dialog).toContainText("Local model");
+  expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+    true,
+  );
+  await button(page, "Send to model").click();
+  await expect(dialog.getByRole("alert")).toContainText("timed out");
+  await button(page, "Send to model").click();
+  await expect(dialog.getByRole("status")).toContainText("Which values");
+  await expect(button(page, "Run calculation")).toHaveCount(0);
+  await button(page, "Edit question").click();
+  await expect(result(page).locator("strong")).toHaveText("4");
+  await button(page, "History").click();
+  await expect(dialog.getByText("1 calculation")).toBeVisible();
+});
