@@ -29,7 +29,7 @@ interface Props {
   apply: Apply;
 }
 
-function Measure({ session, plan, apply }: Props) {
+export function Measure({ session, plan, apply }: Props) {
   const { columns } = session.profile;
   const [op, setOp] = useState(plan.operation);
   const [column, setColumn] = useState(plan.column);
@@ -77,7 +77,7 @@ function Measure({ session, plan, apply }: Props) {
   );
 }
 
-function Grouping({ session, plan, apply }: Props) {
+export function Grouping({ session, plan, apply }: Props) {
   const [column, setColumn] = useState(plan.group_by?.column ?? "");
   const [year, setYear] = useState(plan.group_by?.interval === "year");
   const selected = session.profile.columns.find((c) => c.id === column);
@@ -137,16 +137,19 @@ function FilterValue({
   session,
   column,
   draft,
+  suggestValues,
   change,
 }: {
   session: Session;
   column: Column;
   draft: Draft;
+  suggestValues: boolean;
   change: (value: string) => void;
 }) {
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const list = useId();
   const suggest =
+    suggestValues &&
     draft.operator === "eq" &&
     ["text", "category", "identifier"].includes(column.kind) &&
     column.distinct > 0 &&
@@ -217,12 +220,13 @@ function FilterValue({
   );
 }
 
-function Filters({
+export function Filters({
   session,
   plan,
   apply,
   focusIndex,
-}: Props & { focusIndex: number }) {
+  suggestValues = true,
+}: Props & { focusIndex: number; suggestValues?: boolean }) {
   const { columns } = session.profile;
   const [rows, setRows] = useState<Draft[]>(() =>
     plan.filters.length
@@ -325,6 +329,7 @@ function Filters({
                   session={session}
                   column={column}
                   draft={r}
+                  suggestValues={suggestValues}
                   change={(input) => update(i, { ...r, input })}
                 />
               </div>

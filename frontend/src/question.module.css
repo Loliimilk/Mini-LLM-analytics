@@ -77,3 +77,64 @@
     margin-bottom: 12px;
   }
 }
+.definition {
+  display: grid;
+  gap: 5px;
+  margin-top: 12px;
+  font-size: 15px;
+}
+.definition input {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--line);
+  padding: 7px 9px;
+  border-radius: 5px;
+}
+.preview {
+  background: var(--soft);
+  padding: 10px;
+  white-space: pre-wrap;
+  max-height: 200px;
+  overflow: auto;
+  font-size: 13px;
+}
+.confirm {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 15px;
+  margin: 12px 0;
+}
+.confirm input {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  margin: 2px 0;
+  accent-color: var(--accent);
+}
+.edits,
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.edits {
+  margin-bottom: 12px;
+}
+.edits button {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 4px 10px;
+  font-size: 15px;
+}
+.restore,
+.editor button[type="button"] {
+  color: var(--accent);
+}
+.editor :is(label, select) {
+  min-width: 0;
+  max-width: 100%;
+}
+.editor h3 {
+  margin: 0;
+}

@@ -8,6 +8,8 @@ export interface Column {
   inferred: string;
   reading: string;
   confirmed: boolean;
+  unit?: string | null;
+  unit_source?: string | null;
 }
 
 export interface Profile {
@@ -243,7 +245,28 @@ export function messageFor(error: unknown) {
 export type PlannerInfo =
   | { enabled: false }
   | { enabled: true; host: string; model: string; local: boolean };
+export interface ReviewedInput {
+  question: string;
+  columns: {
+    id: string;
+    label: string;
+    type: string;
+    confirmed: boolean;
+    unit?: string;
+  }[];
+  row_definition?: string;
+}
+
+export type Reason =
+  | "date_field"
+  | "date_order"
+  | "identifier"
+  | "scope"
+  | "column_type"
+  | "missing_data"
+  | "operation";
 export interface Proposal {
+  reason: Reason | null;
   status: "review" | "clarify" | "unsupported";
   plan: Plan | null;
   latency_ms: number;
@@ -261,8 +284,7 @@ export function plannerInfo(session: Session) {
 export function proposePlan(
   session: Session,
   provider: Extract<PlannerInfo, { enabled: true }>,
-  question: string,
-  columns: { id: string; label: string }[],
+  input: ReviewedInput,
   signal: AbortSignal,
 ) {
   return request<Proposal>(
@@ -275,8 +297,14 @@ export function proposePlan(
       },
       signal: AbortSignal.any([signal, AbortSignal.timeout(210000)]),
       body: JSON.stringify({
-        question,
-        columns,
+        question: input.question,
+        row_definition: input.row_definition,
+        // The server binds types and confirmation flags to the current revision.
+        columns: input.columns.map(({ id, label, unit }) => ({
+          id,
+          label,
+          unit,
+        })),
         revision: session.profile.revision,
         host: provider.host,
         model: provider.model,
@@ -293,7 +321,7 @@ export function proposeSales(
   signal: AbortSignal,
 ) {
   return request<
-    Omit<Proposal, "plan" | "status"> & { decision: SalesDecision }
+    Omit<Proposal, "plan" | "status" | "reason"> & { decision: SalesDecision }
   >(
     "sales/plan",
     {

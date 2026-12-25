@@ -1,0 +1,148 @@
+import { useState } from "react";
+import { Filters, Grouping, Measure } from "./AnalysisControls";
+import { filterLabel, titleFor } from "./analysis";
+import type { Plan, Profile, Reason, Session } from "./api";
+import q from "./question.module.css";
+import s from "./workspace.module.css";
+
+export const explanations: Record<Reason, string> = {
+  date_field:
+    "Which date or year should the filter use? Name the column and the period.",
+  date_order:
+    "Check the date order in Review columns. Choose the correct date format before asking again.",
+  identifier:
+    "Which column identifies one item? Name it and specify whether to count rows or distinct values.",
+  column_type:
+    "Check the column type and any nonnumeric values in Review columns before calculating.",
+  scope:
+    "What should one row represent, and which records should be included? Specify the scope in your question.",
+  missing_data:
+    "The shared fields do not establish the requested fact. Check the available data and the population it covers.",
+  operation:
+    "This calculation is not supported. Try one measure with optional filters and one grouping.",
+};
+
+function checks(profile: Profile, plan: Plan) {
+  const prompts: string[] = [];
+  const target = profile.columns.find((c) => c.id === plan.column);
+  if (plan.operation === "count_distinct" && target && !target.confirmed)
+    prompts.push(
+      "Count unique values in " + target.name + " and ignore blanks.",
+    );
+  const times = profile.columns.filter(
+    (c) => c.kind === "year" || c.kind === "date",
+  );
+  if (times.length > 1) {
+    const used = times.filter(
+      (c) =>
+        plan.group_by?.column === c.id ||
+        plan.filters.some((f) => f.column === c.id),
+    );
+    if (used.length)
+      prompts.push(
+        "Use " +
+          used.map((c) => c.name).join(" and ") +
+          " for the time period.",
+      );
+  }
+  return prompts;
+}
+
+type Editor = "Measure" | "Filters" | "Group by";
+
+export function PlanReview({
+  session,
+  original,
+  apply,
+  close,
+}: {
+  session: Session;
+  original: Plan;
+  apply: (plan: Plan) => void;
+  close: () => void;
+}) {
+  const [plan, setPlan] = useState(original);
+  const [editor, setEditor] = useState<Editor>();
+  const [confirmed, setConfirmed] = useState(false);
+  const prompts = checks(session.profile, plan);
+  function update(next: Plan) {
+    setPlan(next);
+    setConfirmed(false);
+    setEditor(undefined);
+  }
+  if (editor) {
+    const props = { session, plan, apply: update };
+    return (
+      <div className={q.editor}>
+        <div className={s.split}>
+          <h3>{editor}</h3>
+          <button onClick={() => setEditor(undefined)}>Cancel edit</button>
+        </div>
+        {editor === "Measure" ? (
+          <Measure {...props} />
+        ) : editor === "Group by" ? (
+          <Grouping {...props} />
+        ) : (
+          <Filters {...props} focusIndex={0} suggestValues={false} />
+        )}
+        <p className={q.hint}>
+          Changes stay local. Review them before running.
+        </p>
+      </div>
+    );
+  }
+  return (
+    <>
+      <div className={q.plan}>
+        <h3 dir="auto">{titleFor(session.profile, plan)}</h3>
+        {plan.filters.length ? (
+          <ul>
+            {plan.filters.map((f, i) => (
+              <li key={i}>
+                <bdi>{filterLabel(session.profile, f)}</bdi>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p>All rows</p>
+        )}
+        <p className={q.hint}>
+          Check the interpretation. You can edit it locally without another
+          model request.
+        </p>
+        <div className={q.edits}>
+          {(["Measure", "Filters", "Group by"] as const).map((name) => (
+            <button key={name} onClick={() => setEditor(name)}>
+              {name}
+            </button>
+          ))}
+        </div>
+        {plan !== original && (
+          <button className={q.restore} onClick={() => update(original)}>
+            Restore model proposal
+          </button>
+        )}
+        {prompts.length > 0 && (
+          <label className={q.confirm}>
+            <input
+              type="checkbox"
+              checked={confirmed}
+              onChange={(e) => setConfirmed(e.target.checked)}
+            />
+            <span>{prompts.join(" ")}</span>
+          </label>
+        )}
+      </div>
+      <div className={s.split + " " + q.actions}>
+        <button onClick={close}>Edit question</button>
+        <button
+          className={s.primary}
+          disabled={prompts.length > 0 && !confirmed}
+          onClick={() => apply(plan)}
+        >
+          Run calculation
+        </button>
+      </div>
+    </>
+  );
+}

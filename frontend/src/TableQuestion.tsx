@@ -12,21 +12,34 @@ import {
   type Plan,
   type PlannerInfo,
   type Proposal,
+  type ReviewedInput,
   type Session,
 } from "./api";
-import { filterLabel, titleFor } from "./analysis";
+import { PlanReview, explanations } from "./PlanReview";
 import { Dialog } from "./Dialog";
 import s from "./workspace.module.css";
 import q from "./question.module.css";
 
 type Props = { session: Session; apply: (plan: Plan) => void };
 
+type Example = {
+  text: string;
+  field?: string;
+  render?: (label: string) => string;
+};
+function example(
+  column: { id: string; name: string },
+  render: (label: string) => string,
+): Example {
+  return { text: render(column.name), field: column.id, render };
+}
 function Review({
   session,
   question,
+  preset,
   close,
   apply,
-}: Props & { question: string; close: () => void }) {
+}: Props & { question: string; preset?: Example; close: () => void }) {
   const { profile } = session;
   const [provider, setProvider] = useState<PlannerInfo>();
   const [columns, setColumns] = useState(() =>
@@ -36,6 +49,8 @@ function Review({
       selected: false,
     })),
   );
+  const [definition, setDefinition] = useState("");
+  const [shareUnits, setShareUnits] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [proposal, setProposal] = useState<Proposal>();
@@ -57,13 +72,36 @@ function Review({
       controller.current?.abort();
     };
   }, [session]);
-  const selected = columns
-    .filter((c) => c.selected)
-    .map(({ id, label }) => ({ id, label: label.trim() }));
+  const selected = columns.flatMap(({ id, label, selected }, i) => {
+    if (!selected) return [];
+    const c = profile.columns[i]!;
+    return [
+      {
+        id,
+        label: label.trim(),
+        type: c.kind,
+        confirmed: c.confirmed,
+        ...(shareUnits && c.unit && !c.unit_source ? { unit: c.unit } : {}),
+      },
+    ];
+  });
+  const unitsAvailable = profile.columns.some(
+    (c, i) => columns[i]?.selected && c.unit && !c.unit_source,
+  );
+  // A generated example must never silently reinsert a renamed or unchecked header.
+  const source = selected.find((c) => c.id === preset?.field);
+  const missingSource = !!preset?.field && !source;
+  const input: ReviewedInput = {
+    question: preset?.render && source ? preset.render(source.label) : question,
+    columns: selected,
+    ...(definition.trim() ? { row_definition: definition.trim() } : {}),
+  };
   const names = new Set(selected.map((c) => c.label.toLowerCase()));
   const invalid = names.has("") || names.size !== selected.length;
+  const blocked =
+    invalid || !selected.length || missingSource || input.question.length > 500;
   async function send() {
-    if (!provider?.enabled || busy || invalid || !selected.length) return;
+    if (!provider?.enabled || busy || blocked) return;
     const pending = new AbortController();
     controller.current = pending;
     setError("");
@@ -72,8 +110,7 @@ function Review({
       const answer = await proposePlan(
         session,
         provider,
-        question,
-        selected,
+        input,
         pending.signal,
       );
       if (!pending.signal.aborted) setProposal(answer);
@@ -84,13 +121,24 @@ function Review({
     }
   }
   const plan = proposal?.plan;
+  const timeFields = selected.filter(
+    (c) => c.type === "date" || c.type === "year",
+  );
   return (
     <Dialog
-      title={proposal ? "Review calculation" : "Review question"}
+      title={
+        proposal?.status === "clarify"
+          ? "Clarify question"
+          : proposal?.status === "unsupported"
+            ? "Unsupported question"
+            : plan
+              ? "Review calculation"
+              : "Review question"
+      }
       close={close}
     >
       <p className={q.question} dir="auto">
-        {question}
+        {input.question}
       </p>
       {!provider && !error && <p role="status">Checking provider…</p>}
       {provider && !provider.enabled && (
@@ -166,39 +214,76 @@ function Review({
                   Give each selected field a unique, non-empty label.
                 </p>
               )}
+              {missingSource && !busy && (
+                <p className={q.hint}>
+                  Select the field used in this example or cancel and edit the
+                  question.
+                </p>
+              )}
+              {input.question.length > 500 && (
+                <p role="alert">
+                  Shorten the question or label to stay within 500 characters.
+                </p>
+              )}
+              <label className={q.definition}>
+                What does one row represent? (optional)
+                <input
+                  type="text"
+                  autoComplete="off"
+                  maxLength={240}
+                  placeholder="e.g. One recorded accident"
+                  value={definition}
+                  onChange={(e) => setDefinition(e.target.value)}
+                />
+              </label>
+              {unitsAvailable && (
+                <label className={q.confirm}>
+                  <input
+                    type="checkbox"
+                    checked={shareUnits}
+                    onChange={(e) => setShareUnits(e.target.checked)}
+                  />
+                  Include fixed units for selected fields
+                </label>
+              )}
               <p className={q.hint}>
-                {selected.length} of {columns.length} fields selected. This
-                question starts from the full table. Include any filters in your
-                question.
+                {selected.length} of {columns.length} fields selected. Previous
+                filters are ignored. Check the question and row description for
+                private text.
               </p>
+              {!blocked && (
+                <details className={q.hint}>
+                  <summary>Preview data sent to model</summary>
+                  <p>
+                    These are the table details and text sent with the fixed
+                    planning instructions and output schema.
+                  </p>
+                  <pre className={q.preview}>
+                    {JSON.stringify(input, null, 2)}
+                  </pre>
+                </details>
+              )}
             </>
           )}
         </>
       )}
       {proposal && (
         <>
-          {plan ? (
-            <div className={q.plan}>
-              <h3>{titleFor(profile, plan)}</h3>
-              {plan.filters.length ? (
-                <ul>
-                  {plan.filters.map((f, i) => (
-                    <li key={i}>{filterLabel(profile, f)}</li>
-                  ))}
-                </ul>
-              ) : (
-                <p>All rows</p>
-              )}
-              <p>
-                Check the measure and filters before running. The model can
-                misunderstand your question.
-              </p>
-            </div>
-          ) : (
+          {!plan && (
             <p role="status">
-              {proposal.status === "clarify"
-                ? "Which values should be counted or measured? Specify the column, date range and whether you mean rows or distinct values."
-                : "This question needs a different analysis. Try one measure with optional filters and one grouping."}
+              {proposal.reason === "date_field" && timeFields.length > 1 ? (
+                <>
+                  Which date or year do you mean? Specify{" "}
+                  <bdi>{timeFields.map((c) => c.label).join(" or ")}</bdi> in
+                  the question.
+                </>
+              ) : proposal.reason ? (
+                explanations[proposal.reason]
+              ) : proposal.status === "clarify" ? (
+                "Which values should be counted or measured? Specify the column, date range and whether you mean rows or distinct values."
+              ) : (
+                explanations.operation
+              )}
             </p>
           )}
           <details className={q.hint}>
@@ -216,25 +301,25 @@ function Review({
         </>
       )}
       {error && <p role="alert">{error}</p>}
-      <div className={s.split + " " + q.actions}>
-        <button onClick={close}>
-          {busy ? "Close" : proposal ? "Edit question" : "Cancel"}
-        </button>
-        {provider?.enabled && !busy && !proposal && (
-          <button
-            className={s.primary}
-            disabled={invalid || !selected.length}
-            onClick={send}
-          >
-            Send to model
+      {plan ? (
+        <PlanReview
+          session={session}
+          original={plan}
+          apply={apply}
+          close={close}
+        />
+      ) : (
+        <div className={s.split + " " + q.actions}>
+          <button onClick={close}>
+            {busy ? "Close" : proposal ? "Edit question" : "Cancel"}
           </button>
-        )}
-        {plan && (
-          <button className={s.primary} onClick={() => apply(plan)}>
-            Run calculation
-          </button>
-        )}
-      </div>
+          {provider?.enabled && !busy && !proposal && (
+            <button className={s.primary} disabled={blocked} onClick={send}>
+              Send to model
+            </button>
+          )}
+        </div>
+      )}
     </Dialog>
   );
 }
@@ -252,12 +337,19 @@ export function TableQuestion({
   const identifier =
     columns.find((c) => c.kind === "identifier") ?? columns[0]!;
   const date = columns.find((c) => c.kind === "date");
-  const examples = [
-    "How many rows are in this table?",
-    "How many distinct values are in " + identifier.name + "?",
-    ...(numeric ? ["What is the average of " + numeric.name + "?"] : []),
-    ...(date ? ["Count rows by year of " + date.name + "."] : []),
-  ].filter((text) => text.length <= 500);
+  const examples: Example[] = [
+    { text: "How many rows are in this table?" },
+    example(
+      identifier,
+      (name) => "How many distinct values are in " + name + "?",
+    ),
+    ...(numeric
+      ? [example(numeric, (name) => "What is the average of " + name + "?")]
+      : []),
+    ...(date
+      ? [example(date, (name) => "Count rows by year of " + name + ".")]
+      : []),
+  ].filter(({ text }) => text.length <= 500);
   function close() {
     setDialog(undefined);
     requestAnimationFrame(() => input.current?.focus({ preventScroll: true }));
@@ -298,7 +390,7 @@ export function TableQuestion({
       {dialog === "examples" && (
         <Dialog title="Examples" close={close}>
           <p>Choose a question to edit before sharing.</p>
-          {examples.map((text) => (
+          {examples.map(({ text }) => (
             <button
               key={text}
               className={s.option}
@@ -316,6 +408,7 @@ export function TableQuestion({
       {dialog === "review" && (
         <Review
           question={question.trim()}
+          preset={examples.find((e) => e.text === question.trim())}
           session={session}
           close={close}
           apply={(next) => {
