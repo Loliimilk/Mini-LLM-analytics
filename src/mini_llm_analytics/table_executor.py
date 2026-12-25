@@ -95,13 +95,24 @@ def _operand(condition: Condition, column: Column):
     raise ValueError
 
 
-def _select(total: int, plan: TablePlan, columns: dict[str, Column]) -> list[int]:
-    # Validate even the last condition if earlier filters would leave no rows.
-    predicates = [
-        (f.operator, columns[f.column].values, _operand(f, columns[f.column])) for f in plan.filters
-    ]
+def validate_columns(plan: TablePlan, columns: dict[str, Column]) -> list[tuple]:
+    """Bind all references to permitted columns before accessing any cells."""
+    target = columns[plan.column] if plan.column else None
+    if plan.operation not in ("count_rows", "count_distinct") and (
+        target is None or target.reading.kind != "number"
+    ):
+        raise ValueError
+    if plan.group_by:
+        dimension = columns[plan.group_by.column]
+        if plan.group_by.interval == "year" and dimension.reading.kind != "date":
+            raise ValueError
+    return [(f.operator, columns[f.column], _operand(f, columns[f.column])) for f in plan.filters]
+
+
+def _select(total: int, predicates: list[tuple]) -> list[int]:
     rows = list(range(total))
-    for op, cells, value in predicates:
+    for op, column, value in predicates:
+        cells = column.values
         if op == "is_missing":
             rows = [i for i in rows if cells[i] is None]
         elif op == "is_present":
@@ -167,15 +178,8 @@ def execute_table(table: TableProfile, proposal: object) -> TableResult:
         plan = TablePlan.model_validate(proposal)
         if plan.revision != table.revision:
             return TableResult("stale_plan", total)
+        rows = _select(total, validate_columns(plan, columns))
         target = columns[plan.column] if plan.column else None
-        if plan.operation not in ("count_rows", "count_distinct"):
-            if target.reading.kind != "number":
-                return TableResult("invalid_plan", total)
-        if plan.group_by:
-            dimension = columns[plan.group_by.column]
-            if plan.group_by.interval == "year" and dimension.reading.kind != "date":
-                return TableResult("invalid_plan", total)
-        rows = _select(total, plan, columns)
     except (ValidationError, KeyError, ValueError):
         return TableResult("invalid_plan", total)
 
@@ -199,6 +203,7 @@ def execute_table(table: TableProfile, proposal: object) -> TableResult:
     overall = _aggregate(plan.operation, target, rows)
     groups = []
     if plan.group_by:
+        dimension = columns[plan.group_by.column]
         buckets = defaultdict(list)
         for i in rows:
             key = dimension.values[i]

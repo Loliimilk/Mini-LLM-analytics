@@ -1,5 +1,6 @@
 """Local HTTP interface to the existing deterministic table engine."""
 
+import os
 from datetime import date
 from decimal import Decimal
 from typing import Annotated, Literal
@@ -11,7 +12,9 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from mini_llm_analytics.config import Settings, load_settings
 from mini_llm_analytics.loader import MAX_FILE_MIB, DataError, read_table
+from mini_llm_analytics.planner import PlannerError
 from mini_llm_analytics.profiler import Reading, TableProfile, profile_table
 from mini_llm_analytics.sample import sample_bytes
 from mini_llm_analytics.schemas import ColumnId, TablePlan
@@ -22,6 +25,7 @@ from mini_llm_analytics.sessions import (
     TableSessions,
 )
 from mini_llm_analytics.table_executor import GroupResult, TableResult, execute_table
+from mini_llm_analytics.table_planner import PlanRequest, Proposal, propose
 
 PREFIX = "/api/v1"
 UPLOAD_LIMIT = MAX_FILE_MIB * 1024**2
@@ -169,7 +173,16 @@ def _token(bearer: Bearer) -> str:
 Token = Annotated[str, Depends(_token)]
 
 
-def create_app() -> FastAPI:
+def configured_planner() -> Settings | None:
+    if os.environ.get("TABLE_AI") == "1":
+        try:
+            return load_settings()
+        except ValueError:
+            pass  # Keep manual calculations available with incomplete configuration.
+    return None
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
     sessions = TableSessions()
     app = FastAPI(
         title="Mini-LLM Analytics",
@@ -228,6 +241,19 @@ def create_app() -> FastAPI:
     async def capacity(request, exc):
         return _problem(503, "session_capacity", "Close an open table and try again.")
 
+    @app.exception_handler(PlannerError)
+    async def planner_error(request, exc):
+        code = str(exc)
+        if code == "invalid_request":
+            return _problem(422, code, "Check the question, selected columns and provider.")
+        if code == "timeout":
+            return _problem(504, code, "The model timed out. Try again or use the controls.")
+        if code == "invalid_response":
+            return _problem(
+                502, code, "The proposed calculation failed validation. Try rephrasing."
+            )
+        return _problem(502, "provider_error", "The model is unavailable. Check the provider.")
+
     @router.get("/health")
     def health() -> dict[str, str]:
         return {"status": "ok"}
@@ -261,7 +287,7 @@ def create_app() -> FastAPI:
         sessions.close(token)
         return Response(status_code=204)
 
-    def current_table(token: str, change: ColumnEdit) -> TableProfile:
+    def current_table(token: str, change: ColumnEdit | PlanRequest) -> TableProfile:
         table = sessions.get(token)
         if table.revision != change.revision:
             raise StaleRevision
@@ -303,6 +329,32 @@ def create_app() -> FastAPI:
         sessions.replace(token, change.revision, updated)
         return _profile(updated)
 
+    @router.get("/planner", responses={401: {"model": Problem}})
+    def planner(token: Token) -> dict[str, str | bool]:
+        sessions.get(token)
+        if settings is None:
+            return {"enabled": False}
+        return {
+            "enabled": True,
+            "host": settings.host,
+            "model": settings.model,
+            "local": settings.local,
+        }
+
+    @router.post(
+        "/plan",
+        response_model=Proposal,
+        responses={**table_errors, **{s: {"model": Problem} for s in (502, 503, 504)}},
+    )
+    def plan_upload(token: Token, request: PlanRequest) -> Proposal | JSONResponse:
+        """Suggest one plan. The user must review it before calling /query."""
+        table = current_table(token, request)
+        if settings is None:
+            return _problem(503, "planner_disabled", "AI is disabled. Use the manual controls.")
+        proposal = propose(table, request, settings)
+        current_table(token, request)  # The table may have changed during the model call.
+        return proposal
+
     @router.post("/query", responses=table_errors)
     def query(token: Token, plan: TablePlan) -> Calculation:
         """Calculate a validated plan without returning any source rows."""
@@ -337,4 +389,4 @@ def create_app() -> FastAPI:
     return app
 
 
-app = create_app()
+app = create_app(configured_planner())

@@ -67,6 +67,38 @@ def plan_question(
     if not question or len(question) > QUESTION_LIMIT:
         raise PlannerError("invalid_question")
 
+    payload = request_decision(
+        settings,
+        SYSTEM_PROMPT,
+        question,
+        "sales_decision",
+        PlannerDecision.model_json_schema(),
+        usage=usage,
+    )
+    try:
+        decision = PlannerDecision.model_validate(payload)
+        if decision.operation in ("clarify", "unknown_category", "unsupported") and (
+            decision.filters.status is not None
+            or decision.filters.category is not None
+            or decision.group_by is not None
+        ):
+            raise ValueError("Non-numeric decisions cannot have filters or grouping")
+        return decision
+    except ValueError:
+        raise PlannerError("invalid_response") from None
+
+
+def request_decision(
+    settings: Settings,
+    system: str,
+    content: str,
+    name: str,
+    schema: dict,
+    *,
+    usage: Usage | None = None,
+    max_tokens: int = 256,
+) -> dict:
+    """Shared bounded transport for sales and arbitrary-table planning."""
     options = {}
     if settings.local and settings.model.lower().startswith("qwen3"):
         options["reasoning_effort"] = "none"
@@ -87,17 +119,17 @@ def plan_question(
             response = client.chat.completions.create(
                 model=settings.model,
                 temperature=0,
-                max_tokens=256,
+                max_tokens=max_tokens,
                 messages=[
-                    {"role": "system", "content": SYSTEM_PROMPT},
-                    {"role": "user", "content": question},
+                    {"role": "system", "content": system},
+                    {"role": "user", "content": content},
                 ],
                 response_format={
                     "type": "json_schema",
                     "json_schema": {
-                        "name": "sales_decision",
+                        "name": name,
                         "strict": True,
-                        "schema": PlannerDecision.model_json_schema(),
+                        "schema": schema,
                     },
                 },
                 **options,
@@ -122,14 +154,11 @@ def plan_question(
         message = choice.message
         if choice.finish_reason != "stop" or message.refusal or message.tool_calls:
             raise ValueError("Incomplete or unexpected completion")
+        if not isinstance(message.content, str) or len(message.content) > 16384:
+            raise ValueError
         payload = json.loads(message.content, object_pairs_hook=_unique_fields)
-        decision = PlannerDecision.model_validate(payload)
-        if decision.operation in ("clarify", "unknown_category", "unsupported") and (
-            decision.filters.status is not None
-            or decision.filters.category is not None
-            or decision.group_by is not None
-        ):
-            raise ValueError("Non-numeric decisions cannot have filters or grouping")
-        return decision
+        if not isinstance(payload, dict):
+            raise ValueError
+        return payload
     except (AttributeError, TypeError, ValueError, RecursionError):
         raise PlannerError("invalid_response") from None
