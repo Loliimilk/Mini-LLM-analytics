@@ -220,7 +220,7 @@ export function ReportHeading({
       <div>
         <h1>{titleFor(selection)}</h1>
         <div className={s.conditions}>
-          {matched} of {total} deals
+          {matched} of {total} {total === 1 ? "deal" : "deals"}
           {fields.map((key) => (
             <span key={key}>
               <button

@@ -22,6 +22,9 @@ dependencies = [
     "xlrd>=2.0.2,<3",
 ]
 
+[project.scripts]
+mini-llm-analytics = "mini_llm_analytics.web:main"
+
 [dependency-groups]
 dev = [
     "pytest>=8,<10",

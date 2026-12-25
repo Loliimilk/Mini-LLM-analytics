@@ -214,7 +214,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.middleware("http")
     async def local_requests(request: Request, call_next):
-        if request.headers.get("sec-fetch-site") == "cross-site":
+        if request.headers.get("sec-fetch-site") == "cross-site" and not (
+            request.url.path == "/" and request.method == "GET"
+        ):
             return _problem(403, "cross_site", "Use the local app to access this API.")
         if request.url.path == PREFIX + "/tables" and request.method == "POST":
             media = request.headers.get("content-type", "").split(";")[0].strip().lower()
