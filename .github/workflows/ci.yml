@@ -44,4 +44,4 @@ jobs:
           pnpm test
           pnpm run build
           pnpm exec playwright install --with-deps chromium
-          pnpm run test:e2e
+          pnpm exec playwright test

@@ -184,3 +184,35 @@ test("sales AI asks for consent and shows the interpretation before running it",
   await expect(page.getByText("27 of 100 deals")).toBeVisible();
   expect(calls).toBe(2);
 });
+
+test("legacy Excel warns about stale values and keeps RUB after filtering", async ({
+  page,
+}) => {
+  await button(page, "Upload file").click();
+  await page.getByLabel("Use sales profile").check();
+  await page
+    .locator("input[type=file]")
+    .setInputFiles("../tests/fixtures/sales.xls");
+  await expect(page.getByText(/stale formula results/)).toBeVisible();
+  await button(page, "Use this file").click();
+  await expect(page.getByText("145 RUB", { exact: true })).toBeVisible();
+  await example(page, "What is the total amount of paid deals?");
+  await expect(page.getByText("1 of 2 deals")).toBeVisible();
+  await expect(page.locator("strong", { hasText: "120 RUB" })).toHaveCount(1);
+});
+
+test("a valid but empty sales selection keeps its filters visible and can be cleared", async ({
+  page,
+}) => {
+  await upload(page, "category,status,amount_usd\nSports,Pending,25");
+  await button(page, "Use this file").click();
+  await example(page, "How many electronics deals were paid?");
+  await expect(page.getByText("0 of 1 deal", { exact: false })).toBeVisible();
+  await expect(button(page, "Category is Electronics")).toBeVisible();
+  await expect(button(page, "Payment status is Paid")).toBeVisible();
+  await button(page, "Filters 2").click();
+  await button(page, "Clear all").click();
+  await expect(
+    page.getByRole("region", { name: "Source rows" }).getByText("Sports"),
+  ).toBeVisible();
+});
