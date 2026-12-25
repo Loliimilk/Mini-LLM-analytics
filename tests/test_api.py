@@ -199,6 +199,39 @@ async def test_type_edit_is_atomic_and_invalidates_old_plans(client):
     assert rows.json()["rows"][0]["cells"] == ["2024-02-13"]
 
 
+async def test_conversion_preview_uses_original_cells_without_mutating_the_profile(client):
+    headers, profile = await open_table(
+        client, b"code,notes\n,private-marker\n007,a\n7,b\n8,c\n9,d\n10,e\n11,f"
+    )
+    assert "Number (1,234.56)" in profile["readings"]
+    path = f"{PREFIX}/table"
+    change = {"revision": profile["revision"], "column": "c1", "reading": "Number (1,234.56)"}
+    response = await client.post(f"{path}/preview", headers=headers, json=change)
+    assert response.status_code == 200 and "private-marker" not in response.text
+    data = response.json()
+    assert data["revision"] == profile["revision"]
+    assert data["distinct"] == 5 and data["missing"] == 1
+    assert len(data["examples"]) == 5
+    assert data["examples"][0] == {"number": 2, "original": "007", "interpreted": "7"}
+    assert (await client.get(path, headers=headers)).json() == profile
+    saved = (await client.patch(path, headers=headers, json=change)).json()
+    assert saved["columns"][0]["distinct"] == 5
+    stale = await client.post(f"{path}/preview", headers=headers, json=change)
+    assert stale.status_code == 409
+    change.update(revision=saved["revision"], reading="Identifier")
+    restored = await client.post(f"{path}/preview", headers=headers, json=change)
+    assert restored.json()["examples"][0]["interpreted"] == "007"
+
+
+async def test_preview_checks_beyond_visible_rows_and_leaves_prior_version_intact(client):
+    headers, profile = await open_table(client, b"value\n1\n2\n3\n4\n5\nprivate-marker")
+    change = {"revision": profile["revision"], "column": "c1", "reading": "Number (1,234.56)"}
+    response = await client.post(f"{PREFIX}/table/preview", headers=headers, json=change)
+    assert response.status_code == 422 and "row 7" in response.text
+    assert "private-marker" not in response.text
+    assert (await client.get(f"{PREFIX}/table", headers=headers)).json() == profile
+
+
 async def test_two_concurrent_edits_have_only_one_winner(client, monkeypatch):
     headers, profile = await open_table(client, b"value\n2024")
     pending = Barrier(2, timeout=5)

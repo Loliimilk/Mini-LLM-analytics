@@ -12,7 +12,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run src --maxWorkers=1",
-    "test:e2e": "playwright test",
+    "test:e2e": "vite build --mode e2e --outDir dist-e2e && playwright test",
     "format:check": "prettier --check src e2e *.ts *.json index.html"
   },
   "dependencies": {

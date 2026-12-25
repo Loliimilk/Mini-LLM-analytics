@@ -13,13 +13,14 @@ export default defineConfig({
   webServer: [
     {
       command:
-        "uv run --locked uvicorn mini_llm_analytics.api:app --host 127.0.0.1 --port 8000 --no-access-log",
+        "uv run --locked uvicorn mini_llm_analytics.api:app --host 127.0.0.1 --port 8001 --no-access-log",
       cwd: "..",
-      url: "http://127.0.0.1:8000/api/v1/health",
+      url: "http://127.0.0.1:8001/api/v1/health",
       timeout: 60000,
     },
     {
-      command: "node node_modules/vite/bin/vite.js preview --port 4173",
+      command:
+        "node node_modules/vite/bin/vite.js preview --port 4173 --mode e2e --outDir dist-e2e",
       url: "http://127.0.0.1:4173",
     },
   ],
