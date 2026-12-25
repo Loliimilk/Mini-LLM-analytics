@@ -10,7 +10,7 @@ import {
 } from "./api";
 import {
   basePlan,
-  columnName,
+  filterLabel,
   comparisons,
   conditionFor,
   eligible,
@@ -398,13 +398,7 @@ export function AnalysisControls({ session, plan, apply }: Props) {
       {plan.filters.length > 0 && (
         <div className={s.conditions + " " + a.chips}>
           {plan.filters.map((f, i) => {
-            const label = [
-              columnName(session.profile, f.column),
-              comparisons[f.operator],
-              f.value,
-            ]
-              .join(" ")
-              .trim();
+            const label = filterLabel(session.profile, f);
             return (
               <span key={i}>
                 <button

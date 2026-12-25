@@ -44,6 +44,16 @@ export function operators(column: Column): Operator[] {
 export function columnName(profile: Profile, id: string) {
   return profile.columns.find((c) => c.id === id)!.name;
 }
+export function filterLabel(profile: Profile, filter: Condition) {
+  return [
+    columnName(profile, filter.column),
+    comparisons[filter.operator],
+    filter.value,
+  ]
+    .join(" ")
+    .trim();
+}
+
 export function groupName(profile: Profile, by: NonNullable<Plan["group_by"]>) {
   const name = columnName(profile, by.column);
   return by.interval === "year" ? "year of " + name : name;
