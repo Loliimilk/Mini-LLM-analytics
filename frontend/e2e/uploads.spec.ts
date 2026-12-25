@@ -37,7 +37,10 @@ test("cancel, reject and replace files without leaking sample state or sessions"
   await expect(page.getByText("Sample", { exact: true })).toHaveCount(0);
   await expect(page.getByText("001", { exact: true })).toHaveCount(2);
   await expect(page.getByText("1 missing cell")).toBeVisible();
-  await expect(button(page, "History")).toHaveCount(0);
+  await button(page, "History").click();
+  await expect(page.getByText("No calculations yet")).toBeVisible();
+  await expect(page.getByRole("dialog")).not.toContainText("sales.csv");
+  await page.keyboard.press("Escape");
   await upload(page, "a,a\nx,y", "bad.csv");
   await expect(page.getByRole("alert")).toContainText("Duplicate");
   await page.keyboard.press("Escape");
@@ -314,4 +317,154 @@ test("row and group paging are independent and failed changes preserve the last 
   await expect(result(page).locator("strong").first()).toHaveText("26");
   await expect(page.getByRole("alert")).toHaveCount(0);
   await expect(page.getByText("1–10 of 13 rows")).toBeVisible();
+});
+
+test("upload history restores grouped filters via the API, survives reset and clears on a new revision", async ({
+  page,
+}) => {
+  await activate(page, text);
+  await button(page, "Group by").click();
+  await choose(page, "Column", "accident_date");
+  await choose(page, "Interval", "Year");
+  await button(page, "Apply").click();
+  await button(page, "2024").click();
+  await button(page, "Filter to this group").click();
+  await expect(source(page).getByRole("row")).toHaveCount(4);
+  await measure(page, "Count distinct", "vehicle_id");
+  await expect(result(page).locator("strong").first()).toHaveText("2");
+  await button(page, "Reset").click();
+  await upload(page, "item\nother");
+  await expect(button(page, "Use this file")).toBeVisible();
+  await page.keyboard.press("Escape");
+  const dialog = page.getByRole("dialog");
+  await button(page, "History").click();
+  await expect(dialog.getByText("3 calculations")).toBeVisible();
+  await expect(dialog.getByText("Current")).toHaveCount(0);
+  const request = page.waitForRequest((req) => req.url().endsWith("/query"));
+  await dialog
+    .getByRole("button", { name: /Distinct values in vehicle_id/ })
+    .click();
+  expect((await request).postDataJSON()).toMatchObject({
+    operation: "count_distinct",
+    group_by: { interval: "year" },
+    filters: [
+      { operator: "gte", value: "2024-01-01" },
+      { operator: "lte", value: "2024-12-31" },
+    ],
+  });
+  await expect(source(page).getByRole("row")).toHaveCount(4);
+  await expect(result(page).locator("strong").first()).toHaveText("2");
+  await button(page, "History").click();
+  await expect(dialog.getByText("3 calculations")).toBeVisible();
+  await expect(dialog.locator("[aria-current=true]")).toContainText(
+    "Distinct values",
+  );
+  await page.keyboard.press("Escape");
+  await button(page, "Edit repair_cost").click();
+  await button(page, "Confirm type").click();
+  await button(page, "History").click();
+  await expect(dialog.getByText("No calculations yet")).toBeVisible();
+});
+
+test("upload history supports search, removal, undo and clear on a narrow screen", async ({
+  page,
+}) => {
+  await activate(page, text);
+  for (const op of [
+    "Count rows",
+    "Sum",
+    "Minimum",
+    "Maximum",
+    "Average",
+    "Count distinct",
+  ]) {
+    await measure(page, op);
+    await expect(result(page)).toBeVisible();
+  }
+  await page.setViewportSize({ width: 320, height: 568 });
+  await button(page, "History").click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText("6 calculations")).toBeVisible();
+  const search = dialog.getByRole("searchbox");
+  await search.fill("unknown");
+  await expect(dialog.getByText("No matching calculations")).toBeVisible();
+  await search.fill("1200");
+  await expect(dialog.getByText("Sum of repair_cost")).toBeVisible();
+  await button(page, "Remove from history").click();
+  await expect(dialog.getByText("No matching calculations")).toBeVisible();
+  await button(page, "Undo").click();
+  await expect(dialog.getByText("Sum of repair_cost")).toBeVisible();
+  await search.fill("");
+  await expect(button(page, "Clear history")).toBeInViewport({ ratio: 1 });
+  expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+    true,
+  );
+  await button(page, "Clear history").click();
+  await expect(dialog.getByText("No calculations yet")).toBeVisible();
+  await button(page, "Undo").click();
+  await expect(dialog.getByText("6 calculations")).toBeVisible();
+  await button(page, "Clear history").click();
+  await page.keyboard.press("Escape");
+  await expect(result(page).locator("strong").first()).toHaveText("3");
+  await button(page, "History").click();
+  await expect(dialog.getByText("No calculations yet")).toBeVisible();
+  await expect(button(page, "Undo")).toHaveCount(0);
+});
+
+test("upload history is isolated across same-name files and expires with the session", async ({
+  page,
+}) => {
+  await activate(page, text);
+  await measure(page, "Sum", "repair_cost");
+  await expect(result(page)).toBeVisible();
+  await activate(page, "distance\n56\n33");
+  await button(page, "History").click();
+  await expect(page.getByText("No calculations yet")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await measure(page, "Sum", "distance");
+  await expect(result(page)).toContainText("89");
+  await page.route(
+    "**/api/v1/query",
+    (route) =>
+      route.fulfill({ status: 401, json: { message: "Session expired." } }),
+    { times: 1 },
+  );
+  await measure(page, "Count rows");
+  await expect(page.getByRole("alert")).toContainText("Session expired");
+  await expect(button(page, "History")).toHaveCount(0);
+  await expect(source(page)).toHaveCount(0);
+  await button(page, "Return to sample").click();
+  await button(page, "History").click();
+  await expect(page.getByRole("dialog")).toContainText("sales.csv");
+  await expect(page.getByRole("dialog")).not.toContainText("distance");
+});
+
+test("failed history requests leave the displayed result and current marker intact", async ({
+  page,
+}) => {
+  await activate(page, text);
+  await measure(page, "Count rows");
+  await expect(result(page)).toContainText("4");
+  await measure(page, "Sum", "repair_cost");
+  await expect(result(page)).toContainText("1,200");
+  await button(page, "History").click();
+  const dialog = page.getByRole("dialog");
+  await page.route("**/api/v1/query", (route) => route.abort(), { times: 1 });
+  await dialog.getByRole("button", { name: /Row count/ }).click();
+  await expect(page.getByRole("alert")).toContainText(
+    "Could not apply changes",
+  );
+  await expect(result(page)).toContainText("1,200");
+  await button(page, "History").click();
+  await expect(dialog.locator("[aria-current=true]")).toContainText(
+    "Sum of repair_cost",
+  );
+  await expect(dialog.getByText("2 calculations")).toBeVisible();
+  await dialog.getByRole("button", { name: /Row count/ }).click();
+  await expect(page.getByRole("heading", { name: "Row count" })).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await page.reload();
+  await button(page, "History").click();
+  await expect(dialog.getByText("1 calculation")).toBeVisible();
+  await expect(dialog).not.toContainText("repair_cost");
 });
