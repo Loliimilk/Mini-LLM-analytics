@@ -729,3 +729,48 @@ button.primary:hover:enabled {
     transition: none;
   }
 }
+.bar {
+  height: 4px;
+  border-radius: 2px;
+  background: #6559dd;
+  margin-top: 3px;
+  margin-left: auto;
+}
+.metric strong {
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.visual .metric {
+  min-width: 0;
+}
+@media (max-width: 590px) {
+  .summary td,
+  .source td {
+    overflow-wrap: anywhere;
+  }
+  .summary td button {
+    overflow-wrap: anywhere;
+  }
+}
+.details details {
+  min-width: 0;
+}
+.plan {
+  max-width: 100%;
+  padding: 10px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--soft);
+  font-size: 13px;
+}
+a.option {
+  display: flex;
+  color: var(--accent);
+  text-decoration: none;
+}
+a.option:hover {
+  text-decoration: underline;
+}
+.drop input {
+  accent-color: var(--accent);
+}

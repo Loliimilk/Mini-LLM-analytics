@@ -9,6 +9,7 @@ import { Header, type OpenTable, type UploadedTable } from "./Files";
 import { TableWorkspace } from "./TableWorkspace";
 import { Columns, Source } from "./Source";
 import {
+  canUseDonut,
   format,
   initial,
   loadReport,
@@ -18,14 +19,20 @@ import {
 } from "./sales";
 import s from "./workspace.module.css";
 
-function useSample() {
+function useSales(file?: UploadedTable) {
+  const [expired, setExpired] = useState(false);
+  const [active, setActive] = useState<Session>();
   const [report, setReport] = useState<Report>();
   const history = useHistory<Selection>();
   const { record } = history;
   const [error, setError] = useState("");
-  const [pending, setPending] = useState<Selection>(initial);
+  const [pending, setPending] = useState<Selection>(
+    file ? { ...initial, status: "", group: "" } : initial,
+  );
   const [busy, setBusy] = useState(true);
-  const session = useRef<Session | undefined>(undefined);
+  const session = useRef<Session | undefined>(
+    file ? { ...file.session, onExpired: () => setExpired(true) } : undefined,
+  );
 
   useEffect(() => {
     let disposed = false;
@@ -40,12 +47,14 @@ function useSample() {
     async function refresh() {
       try {
         if (!session.current) {
+          if (file) return setExpired(true);
           const opened = await openSample();
           if (disposed) return void closeTable(opened);
           session.current = opened;
         }
-        const data = await loadReport(session.current, pending);
+        const data = await loadReport(session.current, pending, !!file);
         if (disposed) return;
+        setActive(session.current);
         setReport(data);
         setError("");
         record(salesEntry(data));
@@ -66,7 +75,7 @@ function useSample() {
       disposed = true;
       window.removeEventListener("pagehide", onHide);
     };
-  }, [pending, record]);
+  }, [pending, record, file]);
 
   useEffect(
     () => () => {
@@ -83,6 +92,8 @@ function useSample() {
   }
   return {
     report,
+    active,
+    expired,
     history,
     error,
     busy,
@@ -98,7 +109,7 @@ export function App() {
     setFile(next);
     window.scrollTo(0, 0);
   }
-  return file ? (
+  return file && !file.session.sales_examples ? (
     <TableWorkspace
       key={file.session.profile.revision}
       file={file}
@@ -106,22 +117,61 @@ export function App() {
       returnToSample={() => switchTo()}
     />
   ) : (
-    <SalesWorkspace onOpen={switchTo} />
+    <SalesWorkspace
+      key={file?.session.profile.revision ?? "sample"}
+      file={file}
+      onOpen={switchTo}
+      returnToSample={() => switchTo()}
+    />
   );
 }
 
-function SalesWorkspace({ onOpen }: { onOpen: OpenTable }) {
-  const { report, history, error, busy, run, pending, profile } = useSample();
+function SalesWorkspace({
+  onOpen,
+  file,
+  returnToSample,
+}: {
+  onOpen: OpenTable;
+  file?: UploadedTable;
+  returnToSample: () => void;
+}) {
+  const {
+    report,
+    active,
+    expired,
+    history,
+    error,
+    busy,
+    run,
+    pending,
+    profile,
+  } = useSales(file);
   const [panel, setPanel] = useState<"Columns" | "sales.csv">();
   const [group, setGroup] = useState<Report["groups"][number]>();
   const [tableOnly, setTableOnly] = useState(false);
   const selection = report?.selection;
-  const hasDonut =
-    report && report.groups.length > 1 && selection?.operation !== "average";
+  const hasChart =
+    report &&
+    report.groups.length > 1 &&
+    report.groups.some((g) => Number(g.value) > 0);
+  const hasDonut = report && canUseDonut(report);
+  if (expired)
+    return (
+      <>
+        <Header onOpen={onOpen} onDetails={returnToSample} />
+        <main className={s.wrap} id="workspace">
+          <div className={s.failure} role="alert">
+            Session expired. Upload the file again.
+            <button onClick={returnToSample}>Return to sample</button>
+          </div>
+        </main>
+      </>
+    );
 
   return (
     <>
       <Header
+        name={file?.name}
         profile={profile}
         onOpen={onOpen}
         onDetails={() => setPanel("sales.csv")}
@@ -138,9 +188,11 @@ function SalesWorkspace({ onOpen }: { onOpen: OpenTable }) {
             Loading sales data…
           </div>
         )}
-        {report && selection && profile && (
+        {report && selection && profile && active && (
           <div aria-busy={busy} inert={busy}>
             <Question
+              session={active}
+              fileName={file?.name ?? "sales.csv"}
               run={run}
               history={history}
               current={salesKey(selection)}
@@ -166,13 +218,20 @@ function SalesWorkspace({ onOpen }: { onOpen: OpenTable }) {
                   {measures[selection.operation]} across{" "}
                   {report.result.matched_rows} matching deals.
                   {selection.operation !== "count_rows" &&
-                    " Amounts are in USD."}{" "}
+                    " Amounts are in " + report.currency + "."}{" "}
                   Each deal is counted once. All active filters must match.
                 </p>
+                <pre className={s.plan}>
+                  {JSON.stringify(report.plan, null, 2)}
+                </pre>
               </details>
-              {hasDonut && (
+              {hasChart && (
                 <button
-                  aria-label="Switch between donut and table"
+                  aria-label={
+                    hasDonut
+                      ? "Switch between donut and table"
+                      : "Switch between bars and table"
+                  }
                   onClick={() => setTableOnly(!tableOnly)}
                 >
                   {tableOnly ? (
@@ -183,7 +242,7 @@ function SalesWorkspace({ onOpen }: { onOpen: OpenTable }) {
                   ) : (
                     <>
                       <ChartPie />
-                      Donut
+                      {hasDonut ? "Donut" : "Bars"}
                     </>
                   )}
                   <ChevronDown />
@@ -192,19 +251,45 @@ function SalesWorkspace({ onOpen }: { onOpen: OpenTable }) {
             </div>
             <Source
               key={"source:" + salesKey(selection)}
-              rows={report.rows}
+              report={report}
+              upload={file ? active : undefined}
               showColumns={() => setPanel("Columns")}
             />
           </div>
         )}
       </main>
       {panel && (
-        <Dialog title={panel} close={() => setPanel(undefined)}>
+        <Dialog
+          title={panel === "sales.csv" ? (file?.name ?? panel) : panel}
+          close={() => setPanel(undefined)}
+        >
           {profile && (
             <>
-              {panel === "sales.csv" && (
-                <p>Synthetic sample with {profile.total_rows} deals in USD.</p>
-              )}
+              {panel === "sales.csv" &&
+                (file ? (
+                  <>
+                    <p>
+                      Sales profile · {profile.total_rows} deals in{" "}
+                      {report?.currency}
+                    </p>
+                    <button className={s.option} onClick={returnToSample}>
+                      Return to sales sample
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <p>
+                      Synthetic sample with {profile.total_rows} deals in USD.
+                    </p>
+                    <a
+                      className={s.option}
+                      href="/api/v1/samples/sales.csv"
+                      download="sales.csv"
+                    >
+                      Download sample CSV
+                    </a>
+                  </>
+                ))}
               <Columns profile={profile} />
             </>
           )}
@@ -215,7 +300,7 @@ function SalesWorkspace({ onOpen }: { onOpen: OpenTable }) {
           <p>{group.matched_rows} matching deals</p>
           <h3>
             {measures[selection.operation]} ·{" "}
-            {format(group.value, selection.operation)}
+            {format(group.value, selection.operation, report?.currency)}
           </h3>
           <button
             className={s.primary}

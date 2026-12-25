@@ -54,13 +54,25 @@ class SharedColumn(Strict):
         return value
 
 
-class PlanRequest(Strict):
+class QuestionRequest(Strict):
     revision: str = Field(pattern=r"^[a-f0-9]{32}$")
     question: str = Field(min_length=1, max_length=QUESTION_LIMIT)
-    columns: list[SharedColumn] = Field(min_length=1, max_length=64)
     approved: bool
     host: str
     model: str
+
+    def check_approval(self, settings: Settings) -> None:
+        if (
+            not self.approved
+            or self.host != settings.host
+            or self.model != settings.model
+            or not self.question.strip()
+        ):
+            raise PlannerError("invalid_request")
+
+
+class PlanRequest(QuestionRequest):
+    columns: list[SharedColumn] = Field(min_length=1, max_length=64)
 
 
 # Strict structured output requires every property, including nullable ones.
@@ -89,13 +101,7 @@ class Proposal(Strict):
 
 
 def propose(table: TableProfile, request: PlanRequest, settings: Settings) -> Proposal:
-    if (
-        not request.approved
-        or request.host != settings.host
-        or request.model != settings.model
-        or not request.question.strip()
-    ):
-        raise PlannerError("invalid_request")
+    request.check_approval(settings)
     columns = {c.id: c for c in table.columns}
     shared = {c.id: c.label for c in request.columns}
     if (

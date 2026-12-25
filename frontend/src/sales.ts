@@ -1,7 +1,13 @@
-import { calculate, getRows, type Plan, type Session } from "./api";
+import {
+  calculate,
+  getRows,
+  type Plan,
+  type Session,
+  type SalesDecision,
+} from "./api";
 
 export type Selection = {
-  operation: "sum" | "average" | "count_rows";
+  operation: "sum" | "average" | "count_rows" | "min" | "max";
   group: "category" | "status" | "";
   status: string;
   category: string;
@@ -55,6 +61,8 @@ export const measures = {
   sum: "Total",
   average: "Average",
   count_rows: "Count",
+  min: "Minimum",
+  max: "Maximum",
 };
 
 export function titleFor({ operation, status, group }: Selection) {
@@ -63,21 +71,74 @@ export function titleFor({ operation, status, group }: Selection) {
       ? status === "Paid"
         ? "Paid sales"
         : "Total amount"
-      : operation === "average"
-        ? "Average amount"
-        : "Deals";
+      : operation === "count_rows"
+        ? "Deals"
+        : measures[operation] + " amount";
   return title + (group ? " by " + groupNames[group].toLowerCase() : "");
 }
 
-export function format(value: string | number, operation: Plan["operation"]) {
-  const decimals = operation === "average" ? 2 : 0;
+export function format(
+  value: string | number,
+  operation: Selection["operation"],
+  currency = "USD",
+) {
+  if (operation === "count_rows") return Number(value).toLocaleString("en-US");
+  // Whole nonnegative sales amounts, rounded half up to cents for means.
+  const [whole, fraction = ""] = String(value).split(".");
+  let cents =
+    BigInt(whole!) * 100n + BigInt(fraction.padEnd(2, "0").slice(0, 2));
+  if ((fraction[2] ?? "0") >= "5") cents++;
+  const amount =
+    (cents / 100n).toLocaleString("en-US") +
+    (operation === "average"
+      ? "." + String(cents % 100n).padStart(2, "0")
+      : "");
+  return currency === "RUB" ? amount + " RUB" : "$" + amount;
+}
+
+export function asSelection(d: SalesDecision) {
+  const op = d.operation;
+  if (op === "clarify" || op === "unsupported" || op === "unknown_category")
+    return op;
+  const selection: Selection = {
+    operation: op === "count" ? "count_rows" : op,
+    category: d.filters.category ?? "",
+    status: d.filters.status ?? "",
+    group: d.group_by ?? "",
+  };
+  return selection;
+}
+
+export function additive(operation: Selection["operation"]) {
+  return operation === "count_rows" || operation === "sum";
+}
+
+export function canUseDonut({ selection, result, groups, currency }: Report) {
   return (
-    (operation === "count_rows" ? "" : "$") +
-    Number(value).toLocaleString("en-US", {
-      minimumFractionDigits: decimals,
-      maximumFractionDigits: decimals,
-    })
+    groups.length > 1 &&
+    additive(selection.operation) &&
+    result.value !== null &&
+    Number(result.value) > 0 &&
+    format(result.value, selection.operation, currency).length <= 8
   );
+}
+
+// Sales values are nonnegative decimals. Only chart geometry needs floating point.
+type SalesValue = string | number | null | undefined;
+export function compareSales(a: SalesValue, b: SalesValue) {
+  if (a == null || b == null) return Number(a != null) - Number(b != null);
+  const [wholeA, partA = ""] = String(a).split(".");
+  const [wholeB, partB = ""] = String(b).split(".");
+  const diff = BigInt(wholeA!) - BigInt(wholeB!);
+  if (diff) return diff < 0n ? -1 : 1;
+  const length = Math.max(partA.length, partB.length);
+  const left = partA.padEnd(length, "0");
+  const right = partB.padEnd(length, "0");
+  return left === right ? 0 : left < right ? -1 : 1;
+}
+
+export function salesCurrency({ profile }: Session) {
+  return profile.columns.some((c) => c.name === "amount_rub") ? "RUB" : "USD";
 }
 
 export function salesPlan({ profile }: Session, selection: Selection): Plan {
@@ -99,23 +160,34 @@ export function salesPlan({ profile }: Session, selection: Selection): Plan {
     revision: profile.revision,
     operation: selection.operation,
     filters,
-    ...(selection.operation !== "count_rows" && { column: id("amount_usd") }),
+    ...(selection.operation !== "count_rows" && {
+      column: id(
+        profile.columns.some((c) => c.name === "amount_rub")
+          ? "amount_rub"
+          : "amount_usd",
+      ),
+    }),
     ...(selection.group && { group_by: { column: id(selection.group) } }),
   };
 }
 
 // The fixed sample fits one API page. Keep totals and averages authoritative in Python.
-export async function loadReport(session: Session, selection: Selection) {
+export async function loadReport(
+  session: Session,
+  selection: Selection,
+  uploaded = false,
+) {
   const plan = salesPlan(session, selection);
   const [result, page, averages] = await Promise.all([
     calculate(session, plan),
-    getRows(session, plan),
+    getRows(session, plan, uploaded ? 8 : 100),
     plan.group_by && plan.operation === "sum"
       ? calculate(session, { ...plan, operation: "average" })
       : null,
   ]);
   if (
-    result.matched_rows !== page.rows.length ||
+    (uploaded ? Math.min(result.matched_rows, 8) : result.matched_rows) !==
+      page.rows.length ||
     !["success", "no_matching_rows"].includes(result.status)
   ) {
     throw new Error("Incomplete sample result");
@@ -132,9 +204,11 @@ export async function loadReport(session: Session, selection: Selection) {
           ?.value,
       };
     })
-    .sort((a, b) => Number(b.value) - Number(a.value));
+    .sort((a, b) => compareSales(b.value, a.value));
   return {
     selection,
+    plan,
+    currency: salesCurrency(session),
     result,
     groups,
     rows: page.rows,

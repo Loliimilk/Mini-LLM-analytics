@@ -17,7 +17,22 @@ export interface Profile {
   readings: string[];
 }
 
+export interface SalesDecision {
+  operation:
+    | "sum"
+    | "count"
+    | "min"
+    | "max"
+    | "average"
+    | "clarify"
+    | "unknown_category"
+    | "unsupported";
+  filters: { status: string | null; category: string | null };
+  group_by: "category" | "status" | null;
+}
+
 export interface Session {
+  sales_examples?: Record<string, SalesDecision> | null;
   token: string;
   profile: Profile;
   onExpired?: () => void;
@@ -98,18 +113,21 @@ export function openSample() {
   return request<Session>("samples/sales", { method: "POST" });
 }
 
-export async function openFile(file: File) {
+export async function openFile(file: File, sales = false) {
   const format = file.name.match(/\.(csv|xlsx|xls)$/i)?.[1]?.toLowerCase();
   if (!format) {
     throw new ApiError(415, "Choose a CSV, XLSX or XLS file.");
   }
   if (file.size > 5 * 1024 ** 2)
     throw new ApiError(413, "Choose a file up to 5 MiB.");
-  return request<Session>("tables?format=" + format, {
-    method: "POST",
-    headers: { "Content-Type": "application/octet-stream" },
-    body: file,
-  });
+  return request<Session>(
+    "tables?format=" + format + (sales ? "&profile=sales" : ""),
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/octet-stream" },
+      body: file,
+    },
+  );
 }
 
 function authorization(session: Session) {
@@ -259,6 +277,34 @@ export function proposePlan(
       body: JSON.stringify({
         question,
         columns,
+        revision: session.profile.revision,
+        host: provider.host,
+        model: provider.model,
+        approved: true,
+      }),
+    },
+    session,
+  );
+}
+export function proposeSales(
+  session: Session,
+  provider: Extract<PlannerInfo, { enabled: true }>,
+  question: string,
+  signal: AbortSignal,
+) {
+  return request<
+    Omit<Proposal, "plan" | "status"> & { decision: SalesDecision }
+  >(
+    "sales/plan",
+    {
+      method: "POST",
+      headers: {
+        ...authorization(session),
+        "Content-Type": "application/json",
+      },
+      signal: AbortSignal.any([signal, AbortSignal.timeout(210000)]),
+      body: JSON.stringify({
+        question,
         revision: session.profile.revision,
         host: provider.host,
         model: provider.model,

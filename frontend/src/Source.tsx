@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { ChevronLeft, ChevronRight, Download, Table2 } from "lucide-react";
-import type { Row, Session } from "./api";
-import { format } from "./sales";
+import { getRows, messageFor, type Row, type Session } from "./api";
+import { format, type Report } from "./sales";
 import s from "./workspace.module.css";
 
 export function Columns({ profile }: { profile: Session["profile"] }) {
@@ -41,30 +41,53 @@ function download(rows: Row[]) {
 }
 
 export function Source({
-  rows,
+  report,
+  upload,
   showColumns,
 }: {
-  rows: Row[];
+  report: Report;
+  upload?: Session;
   showColumns: () => void;
 }) {
+  const { rows, plan, currency } = report;
+  const total = report.result.matched_rows;
   const [page, setPage] = useState(0);
+  const [slice, setSlice] = useState(rows);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
   const start = page * 8;
-  const visible = rows.slice(start, start + 8);
+  const visible = upload ? slice : rows.slice(start, start + 8);
+  async function change(index: number) {
+    if (!upload) return setPage(index);
+    setBusy(true);
+    setError("");
+    try {
+      const data = await getRows(upload, plan, 8, index * 8);
+      setSlice(data.rows);
+      setPage(index);
+    } catch (err) {
+      setError(messageFor(err));
+    } finally {
+      setBusy(false);
+    }
+  }
   return (
     <section className={s.source} aria-label="Source rows">
       <div className={s.split}>
         <h2>
-          Source rows <small>{rows.length}</small>
+          Source rows <small>{total}</small>
         </h2>
         <div className={s.links}>
           <button onClick={showColumns}>
             <Table2 />
             Columns
           </button>
-          <button disabled={!rows.length} onClick={() => download(rows)}>
-            <Download />
-            Export CSV
-          </button>
+          {!upload && (
+            <button disabled={!rows.length} onClick={() => download(rows)}>
+              <Download />
+              Export CSV
+            </button>
+          )}
         </div>
       </div>
       <div className={s.scroll}>
@@ -95,29 +118,30 @@ export function Source({
                   />
                   {cells[1]}
                 </td>
-                <td>{format(String(cells[2]), "sum")}</td>
+                <td>{format(String(cells[2]), "sum", currency)}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      {rows.length > 8 && (
+      {error && <p role="alert">{error}</p>}
+      {total > 8 && (
         <div className={s.split}>
           <span aria-live="polite">
-            {start + 1}–{start + visible.length} of {rows.length} rows
+            {start + 1}–{start + visible.length} of {total} rows
           </span>
           <div className={s.links}>
             <button
               aria-label="Previous rows"
-              disabled={!page}
-              onClick={() => setPage(page - 1)}
+              disabled={busy || !page}
+              onClick={() => change(page - 1)}
             >
               <ChevronLeft />
             </button>
             <button
               aria-label="Next rows"
-              disabled={start + 8 >= rows.length}
-              onClick={() => setPage(page + 1)}
+              disabled={busy || start + 8 >= total}
+              onClick={() => change(page + 1)}
             >
               <ChevronRight />
             </button>

@@ -10,9 +10,12 @@ import {
   Search,
   X,
 } from "lucide-react";
+import { SalesReview, type SalesRequest } from "./SalesReview";
+import type { Session } from "./api";
 import { Dialog } from "./Dialog";
 import {
   examples,
+  asSelection,
   groupNames,
   measures,
   titleFor,
@@ -26,22 +29,43 @@ import type { HistoryState } from "./history";
 type Run = (selection: Selection) => void;
 
 export function Question({
+  session,
+  fileName,
   run,
   history,
   current,
 }: {
+  session: Session;
+  fileName: string;
   run: Run;
   history: HistoryState<Selection>;
   current: string;
 }) {
   const [showExamples, setShowExamples] = useState(false);
   const [question, setQuestion] = useState("");
-  const [unknown, setUnknown] = useState(false);
+  const [request, setRequest] = useState<SalesRequest>();
+  const presets: SalesRequest[] = [
+    ...examples.map((item) => ({
+      question: item.question,
+      decision: item.selection,
+    })),
+    ...Object.entries(session.sales_examples ?? {})
+      .filter(([text]) => !examples.some((item) => item.question === text))
+      .map(([question, decision]) => ({
+        question,
+        decision: asSelection(decision),
+      })),
+  ];
+  function ask(item: SalesRequest) {
+    setShowExamples(false);
+    if (typeof item.decision === "object") choose(item.decision);
+    else setRequest(item);
+  }
 
   function choose(selection: Selection) {
     setShowExamples(false);
     setQuestion("");
-    setUnknown(false);
+    setRequest(undefined);
     run(selection);
   }
 
@@ -52,11 +76,10 @@ export function Question({
           e.preventDefault();
           const text = question.trim().toLowerCase().replace(/\?$/, "");
           if (!text) return setShowExamples(true);
-          const match = examples.find(
+          const match = presets.find(
             (item) => item.question.toLowerCase().replace(/\?$/, "") === text,
           );
-          if (match) choose(match.selection);
-          else setUnknown(true);
+          ask(match ?? { question: question.trim() });
         }}
       >
         <div className={s.query}>
@@ -70,11 +93,10 @@ export function Question({
             value={question}
             onChange={(e) => {
               setQuestion(e.target.value);
-              setUnknown(false);
             }}
           />
           <HistoryButton
-            file="sales.csv"
+            file={fileName}
             history={history}
             current={current}
             restore={choose}
@@ -89,20 +111,25 @@ export function Question({
           <CornerDownLeft />
         </button>
       </form>
-      {unknown && (
-        <p role="status">
-          Only preset questions are available here. Choose an example or adjust
-          the filters.
-        </p>
+      {request && (
+        <SalesReview
+          session={session}
+          request={request}
+          close={() => setRequest(undefined)}
+          run={choose}
+        />
       )}
       {showExamples && (
         <Dialog title="Examples" close={() => setShowExamples(false)}>
-          <p>Run a preset calculation on sales.csv.</p>
-          {examples.map((item) => (
+          <p>
+            Try a preset on <bdi>{fileName}</bdi>. These examples run without a
+            model.
+          </p>
+          {presets.map((item) => (
             <button
               key={item.question}
               className={s.option}
-              onClick={() => choose(item.selection)}
+              onClick={() => ask(item)}
             >
               {item.question}
               <ChevronRight />

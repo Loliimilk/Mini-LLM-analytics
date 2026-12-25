@@ -23,6 +23,7 @@ export interface UploadedTable {
 export type OpenTable = (file: UploadedTable) => void;
 
 function UploadForm({ onOpen }: { onOpen: OpenTable }) {
+  const [sales, setSales] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const staged = useRef<Session | undefined>(undefined);
   const [preview, setPreview] = useState<{
@@ -62,7 +63,7 @@ function UploadForm({ onOpen }: { onOpen: OpenTable }) {
     try {
       await previous;
       if (id !== generation.current) return;
-      const session = await openFile(file);
+      const session = await openFile(file, sales);
       if (id !== generation.current) return void closeTable(session);
       staged.current = session;
       const { rows } = await readPage(session, 5);
@@ -108,6 +109,21 @@ function UploadForm({ onOpen }: { onOpen: OpenTable }) {
       {preview ? (
         <>
           <h3 dir="auto">{preview.name}</h3>
+          {sales && (
+            <p>
+              Sales profile ·{" "}
+              {preview.profile.columns[2]?.name === "amount_rub"
+                ? "RUB"
+                : "USD"}
+              . Only the three sales fields will be used.
+            </p>
+          )}
+          {preview.name.toLowerCase().endsWith(".xls") && (
+            <p className={f.warning}>
+              XLS files may contain stale formula results. Verify the values
+              before using totals.
+            </p>
+          )}
           <p>
             {preview.profile.total_rows.toLocaleString("en-US")}{" "}
             {preview.profile.total_rows === 1 ? "row" : "rows"},{" "}
@@ -161,7 +177,28 @@ function UploadForm({ onOpen }: { onOpen: OpenTable }) {
         >
           <FileUp size={26} />
           <strong>Drop a CSV, XLSX or XLS file here</strong>
-          <span>Up to 5 MiB. Processed by the local API.</span>
+          <span>
+            Up to 5 MiB, 10,000 rows and 64 columns. Use UTF-8 CSV or a single
+            Excel sheet.
+          </span>
+          <label>
+            <input
+              type="checkbox"
+              checked={sales}
+              disabled={busy}
+              onChange={(e) => {
+                setSales(e.target.checked);
+                setError("");
+              }}
+            />{" "}
+            Use sales profile
+          </label>
+          {sales && (
+            <small>
+              Only category, status and amount_usd or amount_rub are kept. Other
+              columns are excluded.
+            </small>
+          )}
           <button
             className={s.primary}
             disabled={busy}

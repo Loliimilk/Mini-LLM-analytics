@@ -3,6 +3,7 @@
 import os
 from datetime import date
 from decimal import Decimal
+from time import perf_counter
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Body, Depends, FastAPI, Query, Request, Response
@@ -13,11 +14,13 @@ from pydantic import BaseModel, ConfigDict, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from mini_llm_analytics.config import Settings, load_settings
+from mini_llm_analytics.demo import EXAMPLES
 from mini_llm_analytics.loader import MAX_FILE_MIB, DataError, read_table
-from mini_llm_analytics.planner import PlannerError
+from mini_llm_analytics.planner import PlannerError, Usage, plan_question
 from mini_llm_analytics.profiler import Reading, TableProfile, profile_table
+from mini_llm_analytics.sales import AMOUNT_UNITS, amount_column, validate_sales
 from mini_llm_analytics.sample import sample_bytes
-from mini_llm_analytics.schemas import ColumnId, TablePlan
+from mini_llm_analytics.schemas import ColumnId, PlannerDecision, TablePlan
 from mini_llm_analytics.sessions import (
     SessionCapacity,
     SessionUnavailable,
@@ -25,7 +28,7 @@ from mini_llm_analytics.sessions import (
     TableSessions,
 )
 from mini_llm_analytics.table_executor import GroupResult, TableResult, execute_table
-from mini_llm_analytics.table_planner import PlanRequest, Proposal, propose
+from mini_llm_analytics.table_planner import PlanRequest, Proposal, QuestionRequest, propose
 
 PREFIX = "/api/v1"
 UPLOAD_LIMIT = MAX_FILE_MIB * 1024**2
@@ -55,6 +58,15 @@ class Profile(BaseModel):
 class OpenedTable(BaseModel):
     token: str = Field(repr=False)
     profile: Profile
+    sales_examples: dict[str, PlannerDecision] | None = None
+
+
+class SalesProposal(BaseModel):
+    decision: PlannerDecision
+    latency_ms: int
+    attempts: int
+    input_tokens: int | None
+    output_tokens: int | None
 
 
 class ColumnEdit(BaseModel):
@@ -258,6 +270,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def health() -> dict[str, str]:
         return {"status": "ok"}
 
+    def open_sales(data: bytes, filename: str) -> OpenedTable:
+        sales = validate_sales(read_table(data, filename))
+        # The validator orders category, status and the one recognized amount column.
+        table = profile_table(sales).with_unit("c3", AMOUNT_UNITS[amount_column(sales)])
+        return OpenedTable(
+            token=sessions.open(table, sales=True), profile=_profile(table), sales_examples=EXAMPLES
+        )
+
     @router.post(
         "/tables",
         status_code=201,
@@ -267,16 +287,26 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def upload(
         format: Literal["csv", "xlsx", "xls"],
         data: Annotated[bytes, Body(media_type="application/octet-stream")],
+        profile: Literal["general", "sales"] = "general",
     ) -> OpenedTable:
         """Open one file without putting its name or local path in the URL."""
+        if profile == "sales":
+            return open_sales(data, f"upload.{format}")
         table = profile_table(read_table(data, f"upload.{format}"))
         return OpenedTable(token=sessions.open(table), profile=_profile(table))
 
     @router.post("/samples/sales", status_code=201, responses={503: {"model": Problem}})
     def sales() -> OpenedTable:
         """Open a fresh copy of the bundled synthetic USD table."""
-        table = profile_table(read_table(sample_bytes(), "sales.csv")).with_unit("c3", "USD")
-        return OpenedTable(token=sessions.open(table), profile=_profile(table))
+        return open_sales(sample_bytes(), "sales.csv")
+
+    @router.get("/samples/sales.csv", response_class=Response)
+    def download_sample() -> Response:
+        return Response(
+            sample_bytes(),
+            media_type="text/csv",
+            headers={"Content-Disposition": 'attachment; filename="sales.csv"'},
+        )
 
     @router.get("/table", responses={401: {"model": Problem}})
     def profile(token: Token) -> Profile:
@@ -287,7 +317,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         sessions.close(token)
         return Response(status_code=204)
 
-    def current_table(token: str, change: ColumnEdit | PlanRequest) -> TableProfile:
+    def current_table(token: str, change: ColumnEdit | QuestionRequest) -> TableProfile:
         table = sessions.get(token)
         if table.revision != change.revision:
             raise StaleRevision
@@ -354,6 +384,31 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         proposal = propose(table, request, settings)
         current_table(token, request)  # The table may have changed during the model call.
         return proposal
+
+    @router.post(
+        "/sales/plan",
+        response_model=SalesProposal,
+        responses={**table_errors, **{s: {"model": Problem} for s in (502, 503, 504)}},
+    )
+    def plan_sales(token: Token, request: QuestionRequest) -> SalesProposal | JSONResponse:
+        """Only the fixed sales contract and the approved question go to the model."""
+        current_table(token, request)
+        if settings is None:
+            return _problem(503, "planner_disabled", "AI is disabled. Choose a preset.")
+        request.check_approval(settings)
+        if not sessions.is_sales(token):
+            raise PlannerError("invalid_request")
+        usage = Usage()
+        start = perf_counter()
+        decision = plan_question(request.question, settings, usage=usage)
+        current_table(token, request)
+        return SalesProposal(
+            decision=decision,
+            latency_ms=round((perf_counter() - start) * 1000),
+            attempts=len(usage.attempts),
+            input_tokens=usage.input_tokens,
+            output_tokens=usage.output_tokens,
+        )
 
     @router.post("/query", responses=table_errors)
     def query(token: Token, plan: TablePlan) -> Calculation:

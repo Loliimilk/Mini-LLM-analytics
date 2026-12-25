@@ -63,7 +63,7 @@ export function salesEntry(report: Report): Entry<Selection> {
     value:
       result.value === null
         ? "No matches"
-        : format(result.value, selection.operation),
+        : format(result.value, selection.operation, report.currency),
     context: context(selection.operation, result),
   };
 }

@@ -27,6 +27,7 @@ class StaleRevision(Exception):
 class _Session:
     table: TableProfile
     expires: float
+    sales: bool = False
 
 
 class TableSessions:
@@ -39,14 +40,14 @@ class TableSessions:
             if session.expires <= now:
                 del self._tables[token]
 
-    def open(self, table: TableProfile) -> str:
+    def open(self, table: TableProfile, *, sales: bool = False) -> str:
         with self._lock:
             now = monotonic()
             self._expire(now)
             if len(self._tables) >= MAX_SESSIONS:
                 raise SessionCapacity
             token = token_urlsafe(32)
-            self._tables[token] = _Session(table, now + IDLE_SECONDS)
+            self._tables[token] = _Session(table, now + IDLE_SECONDS, sales)
             return token
 
     def _active(self, token: str) -> _Session:
@@ -62,6 +63,11 @@ class TableSessions:
         with self._lock:
             return self._active(token).table
 
+    def is_sales(self, token: str) -> bool:
+        """Only sessions opened through sales validation can use the fixed planner."""
+        with self._lock:
+            return self._active(token).sales
+
     def replace(self, token: str, revision: str, updated: TableProfile) -> None:
         # Conversions run outside the lock. Only one edit of the same version can win.
         with self._lock:
@@ -69,6 +75,7 @@ class TableSessions:
             if session.table.revision != revision:
                 raise StaleRevision
             session.table = updated
+            session.sales = False
 
     def close(self, token: str) -> None:
         with self._lock:

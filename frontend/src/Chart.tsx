@@ -1,6 +1,15 @@
 import { useState } from "react";
 import { ArrowDown, ArrowUp, ChevronRight } from "lucide-react";
-import { colors, format, groupNames, measures, type Report } from "./sales";
+import {
+  additive as supportsShares,
+  canUseDonut,
+  compareSales,
+  colors,
+  format,
+  groupNames,
+  measures,
+  type Report,
+} from "./sales";
 import s from "./workspace.module.css";
 
 type Category = Report["groups"][number];
@@ -91,7 +100,13 @@ function Ring({
       />
       <div>
         <span>{active?.key ?? label}</span>
-        <strong>{format(active?.value ?? total, selection.operation)}</strong>
+        <strong>
+          {format(
+            active?.value ?? result.value!,
+            selection.operation,
+            report.currency,
+          )}
+        </strong>
         <span>
           {count} {count === 1 ? "deal" : "deals"}
         </span>
@@ -119,7 +134,7 @@ export function Chart({
     const diff =
       sort.by === "key"
         ? a.key.localeCompare(b.key, "en")
-        : Number(a[sort.by]) - Number(b[sort.by]);
+        : compareSales(a[sort.by], b[sort.by]);
     return sort.desc ? -diff : diff;
   });
 
@@ -147,8 +162,9 @@ export function Chart({
   if (result.value === null)
     return <p role="status">No deals match the selected filters.</p>;
   const additive =
-    selection.operation !== "average" && Number(result.value) > 0;
-  const ring = !tableOnly && additive && groups.length > 1;
+    supportsShares(selection.operation) && Number(result.value) > 0;
+  const ring = !tableOnly && canUseDonut(report);
+  const max = Math.max(...groups.map((g) => Number(g.value)));
   return (
     <div className={s.visual}>
       {ring ? (
@@ -162,7 +178,9 @@ export function Chart({
       ) : (
         <div className={s.metric}>
           <span>{measures[selection.operation]}</span>
-          <strong>{format(result.value, selection.operation)}</strong>
+          <strong>
+            {format(result.value, selection.operation, report.currency)}
+          </strong>
         </div>
       )}
       {groups.length > 0 && (
@@ -203,11 +221,21 @@ export function Chart({
                   <td>{g.matched_rows}</td>
                 )}
                 <td>
-                  <strong>{format(g.value, selection.operation)}</strong>
+                  <strong>
+                    {format(g.value, selection.operation, report.currency)}
+                  </strong>
+                  {!ring && !tableOnly && max > 0 && (
+                    <div
+                      className={s.bar}
+                      style={{ width: (100 * Number(g.value)) / max + "%" }}
+                    />
+                  )}
                 </td>
                 {selection.operation === "sum" && (
                   <td className={s.average}>
-                    {g.average == null ? "—" : format(g.average, "average")}
+                    {g.average == null
+                      ? "—"
+                      : format(g.average, "average", report.currency)}
                   </td>
                 )}
                 {additive && (
