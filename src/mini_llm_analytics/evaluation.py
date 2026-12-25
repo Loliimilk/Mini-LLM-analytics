@@ -1,4 +1,4 @@
-"""Evaluate one split through the real planner and executor, outside Streamlit."""
+"""Evaluate one split through the sales planner and executor without a browser."""
 
 import argparse
 import csv

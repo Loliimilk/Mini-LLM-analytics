@@ -5,7 +5,7 @@ build-backend = "uv_build"
 [project]
 name = "mini-llm-analytics"
 version = "0.1.0"
-description = "A local sales analytics demo for testing natural language queries"
+description = "Local CSV and Excel analysis with validated query plans and optional LLM assistance"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
 dependencies = [
@@ -17,7 +17,6 @@ dependencies = [
     "pandas>=2.2,<4",
     "pydantic>=2.10,<3",
     "python-dotenv>=1.1,<2",
-    "streamlit>=1.69,<2",
     "uvicorn>=0.34,<1",
     "xlrd>=2.0.2,<3",
 ]
