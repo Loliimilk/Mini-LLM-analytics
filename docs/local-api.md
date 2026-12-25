@@ -67,6 +67,7 @@ Paths below start with `/api/v1`. Opening a table returns HTTP 201 and
 | `POST /samples/sales` | None | A new copy of the bundled USD sample |
 | `POST /tables?format=csv` | File bytes with `Content-Type: application/octet-stream` | A new session for a CSV, XLSX or XLS file |
 | `GET /table` | None | Current revision, row count and column metadata |
+| `POST /table/preview` | Column ID, current revision and proposed reading | Distinct and missing counts and up to five nonblank original and interpreted values |
 | `PATCH /table` | One column edit | Updated profile with a new revision |
 | `POST /query` | A [table plan](table-queries.md#build-a-plan) | Applied plan, counts, overall value, unit and groups |
 | `POST /rows?offset=0&limit=25` | The same plan | Matching rows in file order, up to 100 per request |
@@ -79,7 +80,12 @@ The loader applies the same [file checks](guide.md#try-your-own-data) as the UI.
 
 To change a column, send its ID and current revision with one edit, for
 example `{"revision":"<current revision>","column":"c2","reading":"Year"}`.
-Use the exact reading labels in the OpenAPI schema. For numeric units,
+Use the exact reading labels from the profile's `readings` list.
+Send the same request to `POST /table/preview` first to validate the entire
+column without changing the revision. The sample values returned by this
+endpoint are private. Their row numbers start at one after the header.
+Conversion error messages use file row numbers including the header.
+For numeric units,
 replace `reading` with `"unit":"USD"` or `"source":"c3"` for a column of
 unit labels. Only the bundled sample receives its fixed USD label automatically
 from the API. See [unit handling](table-queries.md#check-units-and-results)

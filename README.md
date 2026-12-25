@@ -85,7 +85,8 @@ The [local FastAPI service](docs/local-api.md) exposes the same table engine
 over HTTP. Open a file, review column types, submit a structured plan and
 inspect a page of matching rows. The API runs without a model or API key.
 The [React workspace](frontend/README.md) connects to this service for
-interactive sample calculations and a read-only preview of uploaded tables.
+interactive sales calculations and column review on uploaded tables.
+Preview a conversion against original values, then confirm the type or cancel.
 
 The separate [legacy experiment](experiments/legacy_agent/README.md) can execute
 generated Python without a sandbox. Keep it out of deployments.

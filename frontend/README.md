@@ -6,9 +6,27 @@ measure or grouping, inspect the contributing deals and export the selected
 sample rows. History is kept in memory for the current tab.
 
 **Ask** matches the questions listed under **Examples**. These are preset
-plans. The client makes no LLM calls. **Upload file** previews the first five
-rows and the column profile in a separate session. The sample stays active.
+plans. The client makes no LLM calls. Calculations in this UI currently
+apply to the built-in sales sample. Uploaded tables support type review
+and row inspection.
 To use the existing sales AI workflow, run [Streamlit](../README.md#try-it-without-an-api-key).
+
+## Review a table
+
+1. Choose **Upload file** and open a CSV, XLS or XLSX file. Try the
+   [vehicle log](../evals/general/vehicles.csv). Check the first five rows.
+   Cancel to keep your current table or select **Use this file** to replace it.
+2. Select a column heading or **Review columns**. Compare distinct and
+   missing counts. A suggested type is an inference, not a verified fact.
+3. Use **Read as** to preview a change against the original cells.
+   Try converting `vehicle_id` to a number to see why identifiers can lose
+   leading zeros. Select **Cancel** to keep the current interpretation.
+4. Choose **Confirm type** or **Apply type** to save an interpretation for
+   this session. A conversion must succeed on every nonblank value. Each
+   saved edit creates a fresh revision and returns to the first page.
+5. Select the filename and **Return to sales sample** to leave the uploaded
+   table. Refreshing the browser also starts a fresh session. The local
+   file is never modified.
 
 ## Run locally
 
@@ -42,8 +60,8 @@ pnpm test
 pnpm build
 ```
 
-For browser tests, stop the development servers and leave ports 8000 and
-4173 free. Playwright starts FastAPI and serves the production build. With
+For browser tests, leave ports 8001 and 4173 free. The test script creates
+a separate build in `dist-e2e`. Playwright starts FastAPI and Vite. With
 uv available on PATH, run
 
 ```sh
@@ -62,5 +80,7 @@ IDs from the sample profile. `api.ts` sends the plan and the session token
 to FastAPI. Python computes the result and group averages. The browser
 formats amounts, draws SVG sectors and pages through the matching rows.
 The bundled sample fits in one API response of at most 100 rows. This
-assumption is specific to the sample. Uploaded files use a separate preview
-request and the client closes their session when that request finishes.
+assumption is specific to the sample. Uploaded tables have independent
+sessions. The client closes discarded previews and requests one page of
+ten rows at a time for the active upload. Type checks run on the server
+using the same conversion code for preview and confirmation.
