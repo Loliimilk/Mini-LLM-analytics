@@ -6,6 +6,56 @@ import s from "./workspace.module.css";
 type Category = Report["groups"][number];
 type Sort = "key" | "value" | "matched_rows" | "average";
 
+export function Donut<T extends { value: string | number | null }>({
+  groups,
+  total,
+  active,
+  onHover,
+  onSelect,
+  color,
+}: {
+  groups: T[];
+  total: number;
+  active?: T;
+  onHover: (group?: T) => void;
+  onSelect: (group: T) => void;
+  color: (group: T, index: number) => string;
+}) {
+  return (
+    <svg
+      viewBox="0 0 256 256"
+      aria-hidden="true"
+      onMouseLeave={() => onHover()}
+    >
+      {groups.map((g, index) => {
+        const start = groups
+          .slice(0, index)
+          .reduce((sum, item) => sum + Number(item.value), 0);
+        const length = (100 * Number(g.value)) / total;
+        const gap = Math.min(0.42, length / 4);
+        return (
+          <circle
+            key={index}
+            cx="128"
+            cy="128"
+            r="109"
+            fill="none"
+            strokeWidth="29"
+            transform="rotate(-90 128 128)"
+            pathLength="100"
+            stroke={color(g, index)}
+            strokeDasharray={`${length - gap} ${100 - length + gap}`}
+            strokeDashoffset={(-100 * start) / total - gap / 2}
+            opacity={active && active !== g ? 0.32 : 1}
+            onMouseEnter={() => onHover(g)}
+            onClick={() => onSelect(g)}
+          />
+        );
+      })}
+    </svg>
+  );
+}
+
 function Ring({
   groups,
   active,
@@ -29,37 +79,14 @@ function Ring({
 
   return (
     <div className={s.ring}>
-      <svg
-        viewBox="0 0 256 256"
-        aria-hidden="true"
-        onMouseLeave={() => onHover()}
-      >
-        {groups.map((g, index) => {
-          const start = groups
-            .slice(0, index)
-            .reduce((sum, item) => sum + Number(item.value), 0);
-          const length = (100 * Number(g.value)) / total;
-          const gap = Math.min(0.42, length / 4);
-          return (
-            <circle
-              key={g.key}
-              cx="128"
-              cy="128"
-              r="109"
-              fill="none"
-              strokeWidth="29"
-              transform="rotate(-90 128 128)"
-              pathLength="100"
-              stroke={colors[g.key]}
-              strokeDasharray={`${length - gap} ${100 - length + gap}`}
-              strokeDashoffset={(-100 * start) / total - gap / 2}
-              opacity={active && active.key !== g.key ? 0.32 : 1}
-              onMouseEnter={() => onHover(g)}
-              onClick={() => onSelect(g)}
-            />
-          );
-        })}
-      </svg>
+      <Donut
+        groups={groups}
+        total={total}
+        active={active}
+        onHover={onHover}
+        onSelect={onSelect}
+        color={(g) => colors[g.key]!}
+      />
       <div>
         <span>{active?.key ?? label}</span>
         <strong>{format(active?.value ?? total, selection.operation)}</strong>

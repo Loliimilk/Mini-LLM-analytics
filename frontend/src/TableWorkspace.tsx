@@ -10,7 +10,10 @@ import {
   closeTable,
   getProfile,
   messageFor,
-  readPage,
+  calculate,
+  getRows,
+  type Plan,
+  type Calculation,
   type Column,
   type Session,
   type Row,
@@ -21,15 +24,24 @@ import { Header, type OpenTable, type UploadedTable } from "./Files";
 import f from "./files.module.css";
 import s from "./workspace.module.css";
 
+import { AnalysisControls } from "./AnalysisControls";
+import { AnalysisResult } from "./AnalysisResult";
+import { basePlan, titleFor } from "./analysis";
+import a from "./analysis.module.css";
+
 const pageSize = 10;
 const count = (n: number) => n.toLocaleString("en-US");
 
 function TableRows({
   session,
   edit,
+  plan,
+  total,
   refresh,
 }: {
   session: Session;
+  plan: Plan;
+  total: number;
   edit: (column: Column) => void;
   refresh: () => void;
 }) {
@@ -38,11 +50,11 @@ function TableRows({
   const rows = page?.rows ?? [];
   const [error, setError] = useState("");
   const profile = session.profile;
-  const total = profile.total_rows;
+
   useEffect(() => {
     let current = true;
     setError("");
-    readPage(session, pageSize, offset)
+    getRows(session, plan, pageSize, offset)
       .then((data) => {
         if (current) setPage({ rows: data.rows, offset });
       })
@@ -52,7 +64,7 @@ function TableRows({
     return () => {
       current = false;
     };
-  }, [session, offset]);
+  }, [session, plan, offset]);
 
   if (error)
     return (
@@ -107,7 +119,12 @@ function TableRows({
             )}
             {rows.map((row) => (
               <tr key={row.number}>
-                <td>{count(row.number)}</td>
+                <td>
+                  {count(row.number)}
+                  {!row.contributes && (
+                    <small className={a.excluded}>Excluded</small>
+                  )}
+                </td>
                 {row.cells.map((value, i) => (
                   <td key={i} data-kind={profile.columns[i]?.kind}>
                     {value === null ? (
@@ -149,6 +166,118 @@ function TableRows({
   );
 }
 
+function Analysis({
+  session,
+  edit,
+  refresh,
+  review,
+}: {
+  session: Session;
+  edit: (column: Column) => void;
+  refresh: () => void;
+  review: () => void;
+}) {
+  const { profile } = session;
+  const [initial] = useState(() => basePlan(profile));
+  const [report, setReport] = useState<{ plan: Plan; result: Calculation }>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const missing = profile.columns.reduce((sum, c) => sum + c.missing, 0);
+  const reviewed = profile.columns.filter((c) => c.confirmed).length;
+  const plan = report?.plan ?? initial;
+  const key = JSON.stringify(plan);
+  const total = report?.result.matched_rows ?? profile.total_rows;
+  async function run(next: Plan) {
+    setBusy(true);
+    setError("");
+    try {
+      const result = await calculate(session, next);
+      setReport({ plan: next, result });
+    } catch (err) {
+      setError(messageFor(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <>
+      {busy && (
+        <div className={s.progress} role="status" aria-label="Calculating" />
+      )}
+      {error && (
+        <div className={s.failure} role="alert">
+          Could not apply changes. {error}
+          <button onClick={refresh}>Refresh table</button>
+        </div>
+      )}
+      <section inert={busy} aria-busy={busy}>
+        <div className={a.heading}>
+          <div>
+            <h1>{report ? titleFor(profile, plan) : "Table overview"}</h1>
+            <div className={s.conditions}>
+              {report ? (
+                <>
+                  {count(total)} of {count(profile.total_rows)}{" "}
+                  {profile.total_rows === 1 ? "row" : "rows"}
+                  <button
+                    onClick={() => {
+                      setReport(undefined);
+                      setError("");
+                    }}
+                  >
+                    Reset
+                  </button>
+                </>
+              ) : (
+                <>
+                  {missing
+                    ? count(missing) +
+                      (missing === 1 ? " missing cell" : " missing cells")
+                    : "No missing cells"}
+                  {reviewed > 0 && (
+                    <small>
+                      {reviewed} of {profile.columns.length} types confirmed
+                    </small>
+                  )}
+                </>
+              )}
+            </div>
+          </div>
+          <AnalysisControls session={session} plan={plan} apply={run} />
+        </div>
+        {report && (
+          <AnalysisResult
+            key={"result:" + key}
+            plan={plan}
+            profile={profile}
+            result={report.result}
+            apply={run}
+          />
+        )}
+        {total > 0 && (
+          <div className={s.split + " " + a.source}>
+            <h2>Source rows</h2>
+            <button onClick={review}>
+              <Settings2 />
+              Review columns
+            </button>
+          </div>
+        )}
+        {total > 0 && (
+          <TableRows
+            key={"rows:" + key}
+            session={session}
+            plan={plan}
+            total={total}
+            refresh={refresh}
+            edit={edit}
+          />
+        )}
+      </section>
+    </>
+  );
+}
+
 export function TableWorkspace({
   file,
   onOpen,
@@ -163,8 +292,6 @@ export function TableWorkspace({
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const { profile } = session;
-  const missing = profile.columns.reduce((sum, c) => sum + c.missing, 0);
-  const reviewed = profile.columns.filter((c) => c.confirmed).length;
   useEffect(() => {
     const release = () => void closeTable(file.session);
     function onHide(event: PageTransitionEvent) {
@@ -199,28 +326,6 @@ export function TableWorkspace({
         onOpen={onOpen}
       />
       <main className={s.wrap} id="workspace">
-        <div className={s.heading}>
-          <div>
-            <h1>Table overview</h1>
-            <div className={s.conditions}>
-              {missing
-                ? count(missing) +
-                  (missing === 1 ? " missing cell" : " missing cells")
-                : "No missing cells"}
-              {reviewed > 0 && (
-                <small>
-                  {reviewed} of {profile.columns.length} types confirmed
-                </small>
-              )}
-            </div>
-          </div>
-          <div className={s.tools}>
-            <button onClick={() => setPanel("columns")}>
-              <Settings2 />
-              Review columns
-            </button>
-          </div>
-        </div>
         {notice && (
           <p className={f.notice} role="status">
             {notice}
@@ -231,8 +336,9 @@ export function TableWorkspace({
             {error} Upload the file again or return to the sample.
           </p>
         ) : (
-          <TableRows
+          <Analysis
             key={profile.revision}
+            review={() => setPanel("columns")}
             session={session}
             edit={setPanel}
             refresh={refresh}
