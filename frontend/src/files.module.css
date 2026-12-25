@@ -1,0 +1,212 @@
+.filename {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: min(32vw, 300px);
+}
+.notice {
+  margin-top: 12px;
+  color: var(--accent);
+  overflow-wrap: anywhere;
+}
+.suggestions summary {
+  color: var(--accent);
+  font-size: 15px;
+}
+.suggestions[open] svg {
+  transform: rotate(180deg);
+}
+.suggestions table {
+  margin-top: 0;
+}
+.grid {
+  margin-top: 22px;
+  overflow: auto;
+  max-height: min(620px, 68dvh);
+  scrollbar-width: thin;
+}
+.grid table {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+.grid th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding-block: 8px;
+  vertical-align: top;
+  color: var(--ink);
+}
+.grid th:first-child,
+.grid td:first-child {
+  color: var(--muted);
+  width: 60px;
+}
+.grid th:first-child {
+  padding-top: 12px;
+}
+.grid button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-content: start;
+  text-align: left;
+  gap: 3px;
+  width: 100%;
+  min-width: 115px;
+  max-width: 290px;
+  font-size: 16px;
+  font-weight: 615;
+}
+.grid button span,
+.grid small {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.grid button bdi {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.grid small,
+.columnList small {
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 450;
+}
+.grid button svg {
+  color: var(--muted);
+}
+.grid button:hover svg,
+.grid small svg {
+  color: var(--accent);
+}
+.grid td {
+  vertical-align: top;
+  padding-block: 10px;
+}
+.grid td bdi {
+  display: block;
+  max-height: 7em;
+  overflow: auto;
+  max-width: 42ch;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.grid td[data-kind="number"] {
+  font-variant-numeric: tabular-nums;
+}
+.grid em {
+  font-size: 14px;
+  color: var(--muted);
+}
+.grid tbody tr:hover {
+  background: #fafaff;
+}
+.pager {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: 12px;
+  color: var(--muted);
+  font-size: 15px;
+}
+.pager span {
+  margin-right: auto;
+}
+.pager button {
+  width: 36px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.columnList {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 60px 60px 18px;
+  gap: 12px;
+  align-items: center;
+  font-size: 14px;
+  color: var(--muted);
+  text-align: right;
+  width: 100%;
+  padding: 10px 0;
+}
+.columnList span:first-child {
+  text-align: left;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.columnList small {
+  display: block;
+}
+button.columnList {
+  color: var(--ink);
+  font-size: 16px;
+  border-top: 1px solid var(--rule);
+}
+button.columnList:hover {
+  background: var(--soft);
+}
+.reading {
+  display: grid;
+  gap: 5px;
+  font-weight: 580;
+}
+.reading select {
+  max-width: 100%;
+  padding: 7px 8px;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  font-weight: 460;
+}
+.examples {
+  table-layout: fixed;
+  font-size: 15px;
+}
+.examples td {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+p.warning {
+  background: #fff6e2;
+  color: #77500f;
+  padding: 8px 12px;
+  border-radius: 4px;
+}
+@media (max-width: 590px) {
+  .columnList {
+    grid-template-columns: minmax(0, 1fr) 46px 50px 14px;
+    gap: 6px;
+    font-size: 13px;
+  }
+  button.columnList {
+    font-size: 15px;
+  }
+  .grid {
+    margin-top: 16px;
+  }
+  .grid :is(th, td) {
+    padding: 8px;
+  }
+  .grid td {
+    font-size: 15px;
+  }
+  .grid button {
+    min-width: 92px;
+    max-width: 155px;
+  }
+  .filename {
+    max-width: 34vw;
+  }
+}
+@media (max-width: 405px) {
+  .columnList {
+    grid-template-columns: minmax(0, 1fr) 43px 46px 12px;
+    gap: 5px;
+  }
+  .filename {
+    max-width: 28vw;
+  }
+}

@@ -1,0 +1,312 @@
+import { useEffect, useState } from "react";
+import {
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Pencil,
+  Settings2,
+} from "lucide-react";
+import {
+  closeTable,
+  getProfile,
+  messageFor,
+  readPage,
+  type Column,
+  type Session,
+  type Row,
+} from "./api";
+import { ColumnEditor } from "./ColumnEditor";
+import { Dialog } from "./Dialog";
+import { Header, type OpenTable, type UploadedTable } from "./Files";
+import f from "./files.module.css";
+import s from "./workspace.module.css";
+
+const pageSize = 10;
+const count = (n: number) => n.toLocaleString("en-US");
+
+function TableRows({
+  session,
+  edit,
+  refresh,
+}: {
+  session: Session;
+  edit: (column: Column) => void;
+  refresh: () => void;
+}) {
+  const [offset, setOffset] = useState(0);
+  const [page, setPage] = useState<{ rows: Row[]; offset: number }>();
+  const rows = page?.rows ?? [];
+  const [error, setError] = useState("");
+  const profile = session.profile;
+  const total = profile.total_rows;
+  useEffect(() => {
+    let current = true;
+    setError("");
+    readPage(session, pageSize, offset)
+      .then((data) => {
+        if (current) setPage({ rows: data.rows, offset });
+      })
+      .catch((err) => {
+        if (current) setError(messageFor(err));
+      });
+    return () => {
+      current = false;
+    };
+  }, [session, offset]);
+
+  if (error)
+    return (
+      <div className={s.failure} role="alert">
+        {error}
+        <button onClick={refresh}>Refresh table</button>
+      </div>
+    );
+  const busy = page?.offset !== offset;
+  return (
+    <>
+      <div
+        className={f.grid}
+        tabIndex={0}
+        role="region"
+        aria-label="Source rows"
+        aria-busy={busy}
+      >
+        <table>
+          <thead>
+            <tr>
+              <th>Row</th>
+              {profile.columns.map((c) => (
+                <th key={c.id}>
+                  <button
+                    onClick={() => edit(c)}
+                    aria-label={"Edit " + c.name}
+                    title={c.name}
+                  >
+                    <span>
+                      <bdi>{c.name}</bdi>
+                      <Pencil size={14} />
+                    </span>
+                    <small>
+                      {c.reading}
+                      {c.confirmed && (
+                        <Check size={14} aria-label="Confirmed" />
+                      )}
+                    </small>
+                  </button>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {!page && (
+              <tr>
+                <td colSpan={profile.columns.length + 1} role="status">
+                  Loading rows…
+                </td>
+              </tr>
+            )}
+            {rows.map((row) => (
+              <tr key={row.number}>
+                <td>{count(row.number)}</td>
+                {row.cells.map((value, i) => (
+                  <td key={i} data-kind={profile.columns[i]?.kind}>
+                    {value === null ? (
+                      <em>Missing</em>
+                    ) : (
+                      <bdi>{String(value)}</bdi>
+                    )}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {total > pageSize && (
+        <div className={f.pager}>
+          <span aria-live="polite">
+            {busy
+              ? "Loading rows…"
+              : `${count(offset + 1)}–${count(Math.min(offset + pageSize, total))} of ${count(total)} rows`}
+          </span>
+          <button
+            disabled={busy || !offset}
+            aria-label="Previous rows"
+            onClick={() => setOffset(offset - pageSize)}
+          >
+            <ChevronLeft />
+          </button>
+          <button
+            disabled={busy || offset + pageSize >= total}
+            aria-label="Next rows"
+            onClick={() => setOffset(offset + pageSize)}
+          >
+            <ChevronRight />
+          </button>
+        </div>
+      )}
+    </>
+  );
+}
+
+export function TableWorkspace({
+  file,
+  onOpen,
+  returnToSample,
+}: {
+  file: UploadedTable;
+  onOpen: OpenTable;
+  returnToSample: () => void;
+}) {
+  const [session, setSession] = useState(file.session);
+  const [panel, setPanel] = useState<"details" | "columns" | Column>();
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const { profile } = session;
+  const missing = profile.columns.reduce((sum, c) => sum + c.missing, 0);
+  const reviewed = profile.columns.filter((c) => c.confirmed).length;
+  useEffect(() => {
+    const release = () => void closeTable(file.session);
+    function onHide(event: PageTransitionEvent) {
+      if (!event.persisted) release();
+    }
+    window.addEventListener("pagehide", onHide);
+    return () => {
+      window.removeEventListener("pagehide", onHide);
+      release();
+    };
+  }, [file]);
+
+  async function refresh() {
+    try {
+      const current = await getProfile(session);
+      setError("");
+      setSession({ ...session, profile: current });
+      setNotice("");
+    } catch (err) {
+      setError(messageFor(err));
+    }
+  }
+  function close() {
+    setPanel(undefined);
+  }
+  return (
+    <>
+      <Header
+        name={file.name}
+        profile={profile}
+        onDetails={() => setPanel("details")}
+        onOpen={onOpen}
+      />
+      <main className={s.wrap} id="workspace">
+        <div className={s.heading}>
+          <div>
+            <h1>Table overview</h1>
+            <div className={s.conditions}>
+              {missing
+                ? count(missing) +
+                  (missing === 1 ? " missing cell" : " missing cells")
+                : "No missing cells"}
+              {reviewed > 0 && (
+                <small>
+                  {reviewed} of {profile.columns.length} types confirmed
+                </small>
+              )}
+            </div>
+          </div>
+          <div className={s.tools}>
+            <button onClick={() => setPanel("columns")}>
+              <Settings2 />
+              Review columns
+            </button>
+          </div>
+        </div>
+        {notice && (
+          <p className={f.notice} role="status">
+            {notice}
+          </p>
+        )}
+        {error ? (
+          <p role="alert">
+            {error} Upload the file again or return to the sample.
+          </p>
+        ) : (
+          <TableRows
+            key={profile.revision}
+            session={session}
+            edit={setPanel}
+            refresh={refresh}
+          />
+        )}
+      </main>
+      {panel === "details" && (
+        <Dialog title={file.name} close={close}>
+          <p>
+            {count(profile.total_rows)} rows, {profile.columns.length} columns
+          </p>
+          <button className={s.option} onClick={() => setPanel("columns")}>
+            Review columns
+            <ChevronRight />
+          </button>
+          <button className={s.option} onClick={returnToSample}>
+            Return to sales sample
+            <ChevronRight />
+          </button>
+        </Dialog>
+      )}
+      {panel === "columns" && (
+        <Dialog title="Review columns" close={close}>
+          <p>
+            Select a column to check how its values are interpreted. Distinct
+            counts exclude blanks.
+          </p>
+          <div className={f.columnList}>
+            <span>Column and type</span>
+            <span>Distinct</span>
+            <span>Missing</span>
+          </div>
+          {profile.columns.map((c) => (
+            <button
+              key={c.id}
+              className={f.columnList}
+              onClick={() => setPanel(c)}
+            >
+              <span>
+                <bdi>{c.name}</bdi>
+                <small>
+                  {c.reading}
+                  {c.confirmed ? " (confirmed)" : ""}
+                </small>
+              </span>
+              <span>{count(c.distinct)}</span>
+              <span>{count(c.missing)}</span>
+              <ChevronRight />
+            </button>
+          ))}
+        </Dialog>
+      )}
+      {typeof panel === "object" && (
+        <ColumnEditor
+          column={panel}
+          session={session}
+          close={close}
+          refresh={() => {
+            close();
+            void refresh();
+          }}
+          saved={(updated) => {
+            setSession({ ...session, profile: updated });
+            setNotice(
+              panel.name +
+                " is now read as " +
+                updated.columns.find((c) => c.id === panel.id)?.reading +
+                ".",
+            );
+            setError("");
+            close();
+          }}
+        />
+      )}
+    </>
+  );
+}

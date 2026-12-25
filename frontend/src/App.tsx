@@ -1,16 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import {
-  ChartPie,
-  ChevronDown,
-  FileSpreadsheet,
-  Table2,
-  Upload as UploadIcon,
-} from "lucide-react";
+import { ChartPie, ChevronDown, Table2 } from "lucide-react";
 import { ApiError, closeTable, openSample, type Session } from "./api";
 import { Chart } from "./Chart";
 import { Question, ReportHeading, type Entry } from "./Controls";
 import { Dialog } from "./Dialog";
-import { Columns, Source, Upload } from "./Source";
+import { Header, type OpenTable, type UploadedTable } from "./Files";
+import { TableWorkspace } from "./TableWorkspace";
+import { Columns, Source } from "./Source";
 import {
   format,
   initial,
@@ -110,8 +106,26 @@ function useSample() {
 }
 
 export function App() {
+  const [file, setFile] = useState<UploadedTable>();
+  function switchTo(next?: UploadedTable) {
+    setFile(next);
+    window.scrollTo(0, 0);
+  }
+  return file ? (
+    <TableWorkspace
+      key={file.session.profile.revision}
+      file={file}
+      onOpen={switchTo}
+      returnToSample={() => switchTo()}
+    />
+  ) : (
+    <SalesWorkspace onOpen={switchTo} />
+  );
+}
+
+function SalesWorkspace({ onOpen }: { onOpen: OpenTable }) {
   const { report, recent, error, busy, run, pending, profile } = useSample();
-  const [panel, setPanel] = useState<"Upload file" | "Columns" | "sales.csv">();
+  const [panel, setPanel] = useState<"Columns" | "sales.csv">();
   const [group, setGroup] = useState<Report["groups"][number]>();
   const [tableOnly, setTableOnly] = useState(false);
   const selection = report?.selection;
@@ -120,35 +134,11 @@ export function App() {
 
   return (
     <>
-      <a className={s.skip} href="#workspace">
-        Skip to analysis
-      </a>
-      <header className={s.header}>
-        <div className={s.wrap}>
-          <div className={s.brand}>
-            <img src="/mark.svg" width="27" height="22" alt="" />
-            Mini-LLM Analytics
-          </div>
-          {profile && (
-            <div className={s.file}>
-              <button onClick={() => setPanel("sales.csv")}>
-                <FileSpreadsheet size={18} />
-                sales.csv
-                <ChevronDown size={14} />
-              </button>
-              <div>
-                <b>Sample</b>
-                {profile.total_rows} rows
-                <span>{profile.columns.length} columns</span>
-              </div>
-            </div>
-          )}
-          <button className={s.upload} onClick={() => setPanel("Upload file")}>
-            <UploadIcon size={18} />
-            Upload file
-          </button>
-        </div>
-      </header>
+      <Header
+        profile={profile}
+        onOpen={onOpen}
+        onDetails={() => setPanel("sales.csv")}
+      />
       <main className={s.wrap} id="workspace">
         {error && (
           <div role="alert" className={s.failure}>
@@ -219,19 +209,13 @@ export function App() {
       </main>
       {panel && (
         <Dialog title={panel} close={() => setPanel(undefined)}>
-          {panel === "Upload file" ? (
-            <Upload />
-          ) : (
-            profile && (
-              <>
-                {panel === "sales.csv" && (
-                  <p>
-                    Synthetic sample with {profile.total_rows} deals in USD.
-                  </p>
-                )}
-                <Columns profile={profile} />
-              </>
-            )
+          {profile && (
+            <>
+              {panel === "sales.csv" && (
+                <p>Synthetic sample with {profile.total_rows} deals in USD.</p>
+              )}
+              <Columns profile={profile} />
+            </>
           )}
         </Dialog>
       )}

@@ -1,19 +1,6 @@
-import { useRef, useState } from "react";
-import {
-  ChevronLeft,
-  ChevronRight,
-  Download,
-  FileUp,
-  Table2,
-} from "lucide-react";
-import {
-  ApiError,
-  closeTable,
-  getRows,
-  openFile,
-  type Row,
-  type Session,
-} from "./api";
+import { useState } from "react";
+import { ChevronLeft, ChevronRight, Download, Table2 } from "lucide-react";
+import type { Row, Session } from "./api";
 import { format } from "./sales";
 import s from "./workspace.module.css";
 
@@ -37,116 +24,6 @@ export function Columns({ profile }: { profile: Session["profile"] }) {
         ))}
       </tbody>
     </table>
-  );
-}
-
-export function Upload() {
-  const input = useRef<HTMLInputElement>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const [preview, setPreview] = useState<{
-    name: string;
-    profile: Session["profile"];
-    rows: Row[];
-  }>();
-
-  async function inspect(file?: File) {
-    if (!file || busy) return;
-    setBusy(true);
-    setError("");
-    setPreview(undefined);
-    try {
-      const session = await openFile(file);
-      try {
-        const { profile } = session;
-        const { rows } = await getRows(
-          session,
-          {
-            revision: profile.revision,
-            operation: "count_rows",
-            filters: [],
-          },
-          5,
-        );
-        setPreview({ name: file.name, profile, rows });
-      } finally {
-        await closeTable(session);
-      }
-    } catch (err) {
-      setError(
-        err instanceof ApiError
-          ? err.message
-          : "Could not read the file. Check the local API.",
-      );
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <>
-      <p>Preview a local file without replacing the sales sample.</p>
-      <div
-        className={s.drop}
-        onDragOver={(e) => e.preventDefault()}
-        onDrop={(e) => {
-          e.preventDefault();
-          void inspect(e.dataTransfer.files[0]);
-        }}
-      >
-        <FileUp size={26} />
-        <strong>Drop a CSV, XLSX or XLS file here</strong>
-        <span>Up to 5 MiB. Processed by the local API.</span>
-        <input
-          ref={input}
-          hidden
-          type="file"
-          accept=".csv,.xlsx,.xls"
-          onChange={(e) => {
-            void inspect(e.target.files?.[0]);
-            e.target.value = "";
-          }}
-        />
-        <button
-          className={s.primary}
-          disabled={busy}
-          onClick={() => input.current?.click()}
-        >
-          {busy ? "Reading…" : "Choose file"}
-        </button>
-      </div>
-      {error && <p role="alert">{error}</p>}
-      {preview && (
-        <>
-          <h3>{preview.name}</h3>
-          <p>
-            {preview.profile.total_rows} rows, {preview.profile.columns.length}{" "}
-            columns
-          </p>
-          <div className={s.scroll} tabIndex={0}>
-            <table>
-              <thead>
-                <tr>
-                  {preview.profile.columns.map((c) => (
-                    <th key={c.id}>{c.name}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {preview.rows.map((row) => (
-                  <tr key={row.number}>
-                    {row.cells.map((cell, i) => (
-                      <td key={i}>{cell == null ? "—" : String(cell)}</td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <Columns profile={preview.profile} />
-        </>
-      )}
-    </>
   );
 }
 

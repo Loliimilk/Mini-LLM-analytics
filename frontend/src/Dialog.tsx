@@ -8,9 +8,17 @@ interface Props {
   children: ReactNode;
   anchor?: HTMLElement;
   drawer?: boolean;
+  locked?: boolean;
 }
 
-export function Dialog({ title, close, children, anchor, drawer }: Props) {
+export function Dialog({
+  title,
+  close,
+  children,
+  anchor,
+  drawer,
+  locked,
+}: Props) {
   const ref = useRef<HTMLDialogElement>(null);
 
   useLayoutEffect(() => {
@@ -45,9 +53,12 @@ export function Dialog({ title, close, children, anchor, drawer }: Props) {
       className={drawer ? s.drawer : anchor ? s.popover : s.modal}
       ref={ref}
       aria-label={title}
-      onCancel={close}
+      onCancel={(event) => {
+        event.preventDefault();
+        if (!locked) close();
+      }}
       onClick={(event) => {
-        if (event.target !== event.currentTarget) return;
+        if (locked || event.target !== event.currentTarget) return;
         const r = event.currentTarget.getBoundingClientRect();
         if (
           event.clientX < r.left ||
@@ -60,7 +71,7 @@ export function Dialog({ title, close, children, anchor, drawer }: Props) {
     >
       <div className={s.split}>
         <h2>{title}</h2>
-        <button aria-label="Close" onClick={close}>
+        <button aria-label="Close" disabled={locked} onClick={close}>
           <X size={18} />
         </button>
       </div>

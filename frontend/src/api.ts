@@ -4,11 +4,22 @@ export interface Column {
   name: string;
   kind: string;
   missing: number;
+  distinct: number;
+  inferred: string;
+  reading: string;
+  confirmed: boolean;
+}
+
+export interface Profile {
+  revision: string;
+  total_rows: number;
+  columns: Column[];
+  readings: string[];
 }
 
 export interface Session {
   token: string;
-  profile: { revision: string; total_rows: number; columns: Column[] };
+  profile: Profile;
 }
 
 export interface Plan {
@@ -48,6 +59,7 @@ export class ApiError extends Error {
 
 async function request<T>(path: string, init: RequestInit): Promise<T> {
   const response = await fetch("/api/v1/" + path, {
+    signal: AbortSignal.timeout(30000),
     ...init,
     cache: "no-store",
   });
@@ -103,6 +115,69 @@ export function calculate(session: Session, plan: Plan) {
   return post<Calculation>("query", session, plan);
 }
 
-export function getRows(session: Session, plan: Plan, limit = 100) {
-  return post<{ rows: Row[] }>("rows?limit=" + limit, session, plan);
+export function getRows(session: Session, plan: Plan, limit = 100, offset = 0) {
+  return post<{ rows: Row[]; revision: string }>(
+    `rows?limit=${limit}&offset=${offset}`,
+    session,
+    plan,
+  );
+}
+
+export function readPage(session: Session, limit: number, offset = 0) {
+  return getRows(
+    session,
+    {
+      revision: session.profile.revision,
+      operation: "count_rows",
+      filters: [],
+    },
+    limit,
+    offset,
+  );
+}
+
+export interface ReadingPreview {
+  revision: string;
+  missing: number;
+  distinct: number;
+  examples: { number: number; original: string; interpreted: string }[];
+}
+
+export function getProfile(session: Session) {
+  return request<Profile>("table", { headers: authorization(session) });
+}
+
+function readingRequest(session: Session, column: string, reading: string) {
+  return {
+    headers: { ...authorization(session), "Content-Type": "application/json" },
+    body: JSON.stringify({
+      revision: session.profile.revision,
+      column,
+      reading,
+    }),
+  };
+}
+
+export function previewReading(
+  session: Session,
+  column: string,
+  reading: string,
+) {
+  return request<ReadingPreview>("table/preview", {
+    method: "POST",
+    ...readingRequest(session, column, reading),
+  });
+}
+
+export function saveReading(session: Session, column: string, reading: string) {
+  return request<Profile>("table", {
+    method: "PATCH",
+    ...readingRequest(session, column, reading),
+  });
+}
+
+export function messageFor(error: unknown) {
+  return error instanceof ApiError
+    ? error.message
+    : "Could not reach the local analytics API.";
 }

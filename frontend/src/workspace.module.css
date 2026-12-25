@@ -51,6 +51,16 @@ main.wrap {
   font-weight: 655;
   letter-spacing: -0.03em;
 }
+.header .brand,
+.header .upload,
+.file div {
+  flex: none;
+  white-space: nowrap;
+}
+.file,
+.file button {
+  min-width: 0;
+}
 .file {
   border-left: 1px solid var(--line);
   padding-left: 22px;
@@ -67,7 +77,7 @@ main.wrap {
   padding: 0 7px;
   font-weight: 550;
 }
-.file span {
+.file div span {
   padding-left: 9px;
   border-left: 1px solid var(--line);
 }
@@ -536,7 +546,7 @@ button.primary:hover:enabled {
 @media (max-width: 790px) {
   .header .wrap {
     display: grid;
-    grid-template-columns: 1fr auto;
+    grid-template-columns: minmax(0, 1fr) auto;
     gap: 0;
   }
   .brand {
@@ -603,7 +613,7 @@ button.primary:hover:enabled {
   .file div {
     gap: 6px;
   }
-  .file span {
+  .file div span {
     padding-left: 6px;
   }
   .upload {

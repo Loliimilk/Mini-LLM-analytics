@@ -7,11 +7,16 @@ const session: Session = {
   profile: {
     revision: "a".repeat(32),
     total_rows: 100,
+    readings: ["Text", "Number (1,234.56)"],
     columns: ["status", "amount_usd", "category"].map((name, i) => ({
       name,
       id: "c" + (i + 1),
       kind: i === 1 ? "number" : "category",
       missing: 0,
+      distinct: 2,
+      inferred: "Text",
+      reading: "Text",
+      confirmed: false,
     })),
   },
 };
