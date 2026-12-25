@@ -45,6 +45,7 @@ class Profile(BaseModel):
     revision: str
     total_rows: int
     columns: list[ColumnInfo]
+    readings: list[Reading] = Field(default_factory=lambda: list(Reading))
 
 
 class OpenedTable(BaseModel):
@@ -61,6 +62,19 @@ class ColumnEdit(BaseModel):
 
 class ReadingEdit(ColumnEdit):
     reading: Reading
+
+
+class ConversionExample(BaseModel):
+    number: int
+    original: str
+    interpreted: str
+
+
+class ReadingPreview(BaseModel):
+    revision: str
+    distinct: int
+    missing: int
+    examples: list[ConversionExample]
 
 
 class UnitEdit(ColumnEdit):
@@ -247,12 +261,41 @@ def create_app() -> FastAPI:
         sessions.close(token)
         return Response(status_code=204)
 
-    @router.patch("/table", responses=table_errors)
-    def edit(token: Token, change: ReadingEdit | UnitEdit) -> Profile:
-        """Confirm a reading or assign a unit to a numeric column."""
+    def current_table(token: str, change: ColumnEdit) -> TableProfile:
         table = sessions.get(token)
         if table.revision != change.revision:
             raise StaleRevision
+        return table
+
+    @router.post("/table/preview", responses=table_errors)
+    def preview(token: Token, change: ReadingEdit) -> ReadingPreview:
+        """Check all cells against a reading without committing the proposed change."""
+        table = current_table(token, change)
+        candidate = table.with_reading(change.column, change.reading)
+        column = next(c for c in candidate.columns if c.id == change.column)
+        examples = []
+        for number, value in enumerate(column.values, start=1):
+            if value is not None:
+                examples.append(
+                    ConversionExample(
+                        number=number,
+                        original=str(table.raw[column.name].iat[number - 1]),
+                        interpreted=str(value),
+                    )
+                )
+                if len(examples) == 5:
+                    break
+        return ReadingPreview(
+            revision=table.revision,
+            distinct=column.distinct,
+            missing=column.missing,
+            examples=examples,
+        )
+
+    @router.patch("/table", responses=table_errors)
+    def edit(token: Token, change: ReadingEdit | UnitEdit) -> Profile:
+        """Confirm a reading or assign a unit to a numeric column."""
+        table = current_table(token, change)
         if isinstance(change, ReadingEdit):
             updated = table.with_reading(change.column, change.reading)
         else:
