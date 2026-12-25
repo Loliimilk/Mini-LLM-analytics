@@ -81,6 +81,10 @@ tables offline. In the vehicle log, two vehicles had accidents in 2024 and two
 were sold in 2024. The counts agree but the vehicles differ. The example checks
 which rows each filter actually selected.
 
+The [local FastAPI service](docs/local-api.md) exposes the same table engine
+over HTTP. Open a file, review column types, submit a structured plan and
+inspect a page of matching rows. The API runs without a model or API key.
+
 The separate [legacy experiment](experiments/legacy_agent/README.md) can execute
 generated Python without a sandbox. Keep it out of deployments.
 
