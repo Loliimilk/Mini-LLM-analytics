@@ -1,7 +1,7 @@
 # Calculate results on a local table
 
-The Python API runs a structured plan without a model. Streamlit uses this
-engine for sales. Its general upload view currently supports column review.
+The Python API runs a structured plan without a model. React uses this
+engine via FastAPI for sales and general uploads.
 Run the following example from the repository root in the
 [locked environment](guide.md#run-locally).
 

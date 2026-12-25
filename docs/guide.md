@@ -1,51 +1,66 @@
 # Running Mini-LLM Analytics
 
-[Project overview](../README.md) · [One-minute demo](walkthrough.md) · [Evaluation guide](../evals/README.md)
+[Project overview](../README.md) · [Guided demo](walkthrough.md) · [Evaluation guide](../evals/README.md)
 
 ## Run locally
 
-From the repository root, use uv 0.14.0. If needed, install it with
-`python -m pip install uv==0.14.0` in a separate tools environment.
-The project pins Python 3.12.16 in `.python-version` and dependencies in `uv.lock`.
+Use [uv](https://docs.astral.sh/uv/) 0.14.0, [Node.js](https://nodejs.org/)
+24 and pnpm 11.25.0. With Python and Node.js available, you can install the
+tools in a dedicated development environment.
 
 ```sh
-uv sync --locked
-uv run --locked streamlit run streamlit_app.py --server.address=127.0.0.1
+python -m pip install uv==0.14.0
+npm install --global --ignore-scripts pnpm@11.25.0
 ```
 
-Open [the local app](http://127.0.0.1:8501). Switch between **All**, **Paid**,
-**Pending** and **Cancelled**. Both the totals and the visible rows should change.
-Select **Paid** and **Electronics** together. The sample should show 27 deals
-worth $27,079. Open **Calculation details** to inspect the plan and result.
+From the repository root, run
+
+```sh
+uv run --locked mini-llm-analytics
+```
+
+uv uses Python 3.12.16 and `uv.lock`. The launcher installs frontend packages
+with the frozen pnpm lockfile and dependency scripts disabled. It type-checks
+and builds React, then starts FastAPI at [127.0.0.1:8000](http://127.0.0.1:8000).
+The first installation needs network access or populated package caches.
+Stop the server with Ctrl+C. If the port is busy, append `--port 8080`
+and open [127.0.0.1:8080](http://127.0.0.1:8080).
+
+Reuse the existing build offline when the frontend has not changed.
+
+```sh
+uv run --offline --locked mini-llm-analytics --skip-build
+```
+
+After a frontend change, repeat the normal launch command. See the
+[development setup](../frontend/README.md#run-locally) for live reloading.
+Only run the launcher from a trusted checkout. It runs the project's build scripts.
 
 ## Compare groups
 
-Keep **Paid**, change **Category** back to **All**, set **Measure** to
-**Average deal amount** and choose **Category** under **Group by**.
-The Electronics bar represents $27,079 divided by 27 deals, or
-$1,002.93 per deal. The table beside the chart gives the exact displayed
-amounts. The matching rows below let you check which deals were included.
+The sample opens with paid sales by category. Choose **Measure** →
+**Average amount**. The Electronics bar represents $27,079 divided by
+27 deals, or $1,002.93 per deal. Select Electronics and **Filter to this group**.
+Inspect the individual amounts under **Source rows**.
 
 The app filters first, then calculates one value per observed category or
 status. Empty groups are omitted. An actual zero stays in the table.
-The chart uses approximate coordinates for drawing. Use the table or JSON for
+The chart uses approximate coordinates for drawing. Use the table for
 precise values. The model cannot provide plotting instructions or chart data.
 
 ## Try the offline demo
 
-Select **Demo**. You can use this mode without Ollama, API credentials or an
-internet connection after installation. Each question has a handwritten plan.
-The answers are calculated on the current table. No model is called or scored.
+Open **Examples** on the sample or a validated sales upload. Each sales
+preset uses a handwritten plan. The app calculates the result on the current
+table without calling a model.
 
 1. Select **How much did we sell?** The app asks which deals to include.
-2. Choose **Paid only**. On the sample, inspect 86 matching rows, the filter
-   and the total of $69,519. Open **Calculation details** for the JSON plan.
-3. Select **What was our net profit after taxes?** The app explains which data
-   is missing and withholds a number.
-4. Choose **What is the average paid amount by category?** to see a chart.
-5. Select **Use sales profile for uploads**, upload the [two-row CSV](#sales-profile)
-   and repeat the paid total question. The amount
-   changes to $120. **Download sample CSV** always returns the bundled file.
+2. Choose **Paid only**. Check the sample total of $69,519 for 86 deals.
+   Expand **How it’s calculated** to see the JSON plan.
+3. Try **What was our net profit after taxes?** The app explains the missing data.
+4. Choose **What is the average paid amount by category?** to see the chart.
+5. Upload the [two-row CSV](#sales-profile) with **Use sales profile** checked.
+   Run **What is the total amount of paid deals?** The result changes to $120.
 
 ## Ask a question with AI
 
@@ -61,28 +76,38 @@ API_KEY=
 
 For a remote provider, set the HTTPS base URL, a compatible model ID and its key.
 Environment variables take precedence over `.env`. Keep credentials out of Git.
-Check the provider and model shown in the app before using **Ask**. Remote calls
-may incur charges. The manual controls never submit questions.
+Enable planning explicitly in the process environment. In PowerShell, run
 
-1. Select **Ask AI** and enter **What is the total amount of paid deals?**
-2. Click **Ask**. Each question starts a new query without previous filters or history.
-3. Check that the selected status is **Paid**, the category is **All** and the
-   sample result is $69,519 across 86 deals. Compare with manual mode.
+```powershell
+$env:TABLE_AI = "1"
+uv run --locked mini-llm-analytics
+```
 
-The request includes the question, planning instructions and the fixed schema.
-It excludes uploaded rows, file names and computed totals. Do not put sensitive
-details in the question. The planner can ask for clarification, flag an unknown
-category or decline unsupported requests. Rephrase ambiguous questions in full.
+On macOS or Linux, run `TABLE_AI=1 uv run --locked mini-llm-analytics`.
+Restart after configuration changes. Without this flag the server ignores
+provider settings. Manual controls and sales presets always work offline.
+
+1. On the sample, enter **Count all paid electronics deals.** and select **Ask**.
+   Exact matches for example questions always run locally as presets.
+2. Check the model, host and data to be shared. Choose **Send to model** only
+   if you approve the request. Remote providers may charge for it.
+3. Check that the proposed count uses **Paid** and **Electronics**.
+   Choose **Run calculation** and verify 27 of 100 deals.
+
+The sales request includes your question and fixed instructions and schema.
+On a [general upload](../frontend/README.md#ask-about-an-upload), review the
+column labels or aliases you share. Neither workflow attaches cell samples,
+filenames or computed totals. Keep private details out of your question.
+Each question starts from the entire table. Rephrase ambiguous questions in full.
 
 The SDK can retry a transient failure once. The connection timeout is 5 seconds.
 The read timeout per attempt is 90 seconds locally and 30 seconds remotely.
-Failed or malformed responses show no result. **Retry** sends another request.
+Failed or malformed responses leave the previous calculation in place.
 A valid plan can still use the wrong filter, so inspect it before relying on its answer.
 
 ## Try your own data
 
-Upload the [vehicle log](../evals/general/vehicles.csv) with **Use sales profile
-for uploads** turned off. The table overview shows four rows and four columns.
+Upload the [vehicle log](../evals/general/vehicles.csv) with **Use sales profile** turned off. The table overview shows four rows and four columns.
 The three distinct values of `vehicle_id` include `001` twice in the original log.
 One repair cost is missing. No currency is supplied. The file alone cannot
 establish what one row represents or which field identifies a vehicle.
@@ -103,27 +128,22 @@ already have rounded values or discarded leading zeros in numeric cells.
 Conversions always start from the original cells. A single invalid value
 blocks the change and reports its row. A rejected replacement identifies
 the previous file. A successful replacement starts with fresh suggestions,
-even when the filename is unchanged. **Return to sample** removes the
+even when the filename is unchanged. **Return to sales sample** removes the
 active table and upload from the session.
 
-The overview makes no model calls. Use the [Python API](table-queries.md)
-to calculate results on other tables. The current Streamlit calculation
-controls and natural-language questions are limited to sales.
+The overview makes no model calls. Use the [manual controls](../frontend/README.md#analyze-an-upload)
+or the [Python API](table-queries.md) for calculations.
 
 ## Sales profile
 
-In [React](ui-parity.md), select **Use sales profile** in the upload dialog
-before choosing a file. The option applies to that upload only.
+Select **Use sales profile** in the upload dialog before choosing a file.
+The option applies to that upload only. Validation keeps three fields and
+discards other columns from the active session. To inspect every column,
+open the original file again with the checkbox off.
 
-In Streamlit, select **Use sales profile for uploads** in the sidebar to use Explore, Demo
-or Ask AI with your own sales data. The selection applies to subsequent uploads
-until turned off. This profile always validates the original cells independently
-of type choices in the overview.
-
-Save this separate two-row example as `sales.csv` in UTF-8 and upload it in the sidebar.
-**All** should show 2 deals worth $145. **Paid** should show 1 deal worth $120.
-Choose **Return to sample** to clear the upload. Replacing a file resets filters,
-measure, grouping, selected example and the last AI question and answer.
+Save this example as `sales.csv` in UTF-8. After upload, the total is $145
+across two deals. Filter to **Paid** to see one deal worth $120.
+Select the filename and **Return to sales sample** to restore the sample.
 
 ```csv
 category,status,amount_usd
@@ -159,7 +179,7 @@ from the sales results. Each row represents one deal, including repeated rows.
   rejected file. It never silently drops a malformed record or rounds fractional amounts.
   Row numbers count the header as row 1 and a quoted multiline CSV record as one row.
 
-Use trusted files on a local server. The upload goes to the Streamlit process.
+Use trusted files on a local server. The upload goes to the FastAPI process.
 The app does not save the upload to disk or attach it to model requests.
 
 ## Check the data
@@ -226,7 +246,7 @@ uv run --locked pytest tests/test_calculations.py
 ```
 
 Tests cover CSV quoting, malformed rows, both Excel formats, sales validation,
-reference totals and file replacement in Streamlit. The tiny XLS fixture contains
+reference totals and local session boundaries. The tiny XLS fixture contains
 the two synthetic deals above. [CI](../.github/workflows/ci.yml) installs a non-editable
 copy to verify that the package includes its sample file.
 A separate browser job runs [the frontend checks](../frontend/README.md#check-the-build)
@@ -266,10 +286,10 @@ a model, run `uv run --locked pytest tests/test_evaluation.py -k replay`.
 
 ## Architecture and limits
 
-- [streamlit_app.py](../streamlit_app.py) starts the preview.
+- [web.py](../src/mini_llm_analytics/web.py) launches the browser workspace and [API](../src/mini_llm_analytics/api.py).
 - [loader.py](../src/mini_llm_analytics/loader.py) checks file structure before creating a DataFrame.
 - [profiler.py](../src/mini_llm_analytics/profiler.py) suggests column types and checks overrides.
-- [profile_view.py](../src/mini_llm_analytics/profile_view.py) keeps the active upload and type choices in the current session.
+- [sessions.py](../src/mini_llm_analytics/sessions.py) manages in-memory uploads and type revisions.
 - [sales.py](../src/mini_llm_analytics/sales.py) validates sales fields and normalizes labels.
 - [sample.py](../src/mini_llm_analytics/sample.py) sends the bundled CSV through the same checks.
 - [demo.py](../src/mini_llm_analytics/demo.py) pairs offline questions with preset decisions.
@@ -279,7 +299,8 @@ a model, run `uv run --locked pytest tests/test_evaluation.py -k replay`.
 - [executor.py](../src/mini_llm_analytics/executor.py) adapts the sales API to the shared executor.
 - [table_executor.py](../src/mini_llm_analytics/table_executor.py) validates typed filters, selects rows and calculates results.
 - [evaluation.py](../src/mini_llm_analytics/evaluation.py) measures and scores live answers.
-- [app.py](../src/mini_llm_analytics/app.py) displays the result and the exact rows used.
+- [table_planner.py](../src/mini_llm_analytics/table_planner.py) limits proposals to approved fields.
+- [App.tsx](../frontend/src/App.tsx) selects the sales or general workspace.
 
 The main app executes no generated code. Use the bundled sample or the synthetic
 extension file for demonstrations. The original tables and PDF have unverified

@@ -1,37 +1,46 @@
 # Mini-LLM Analytics
 
-Ask a question about a sales spreadsheet, inspect the filters and check the rows
-behind the answer. A language model proposes a query plan. Python validates the
-plan and calculates the result locally.
+Ask a question about a CSV or Excel file, review how the model interpreted it
+and check the rows behind the answer. **React** shows the plan. **FastAPI**
+validates it. **Python** calculates the result locally.
 
-**“How much did we sell?”** The [sample](src/mini_llm_analytics/sales.csv) contains
-100 deals worth **$84,099**. Only 86 were paid, worth **$69,519**. Counting
-pending and cancelled deals would overstate paid sales by **$14,580**.
-All amounts in the demo are synthetic US dollar values.
-
-[Watch a live query (1 min, MP4)](docs/media/sales-walkthrough.mp4) · [Guided demo](docs/walkthrough.md) · [Evaluation report](evals/reports/extension-2026-12-24/README.md) · [Python checks](https://github.com/Loliimilk/Mini-LLM-analytics/actions/workflows/ci.yml)
-
-![Offline demo showing average paid deal amounts across five categories and 86 matching rows](docs/media/paid-by-category.png)
+[Guided demo](docs/walkthrough.md) · [Evaluation report](evals/reports/extension-2026-12-24/README.md) · [Python and browser checks](https://github.com/Loliimilk/Mini-LLM-analytics/actions/workflows/ci.yml)
 
 ## Try it without an API key
 
-From the repository root with [uv 0.14.0](docs/guide.md#run-locally), run
+Install [uv 0.14.0, Node.js 24 and pnpm 11.25.0](docs/guide.md#run-locally).
+From the repository root, run
 
 ```sh
-uv sync --locked
-uv run --locked streamlit run streamlit_app.py --server.address=127.0.0.1
+uv run --locked mini-llm-analytics
 ```
 
-Open [localhost:8501](http://127.0.0.1:8501), choose **Demo** and select
-**How much did we sell?** Choose **Paid only**. Check the **$69,519**
-total and inspect **Calculation details**. To reproduce the chart above, select
-**What is the average paid amount by category?**
+Open [the workspace](http://127.0.0.1:8000). The first run installs the
+locked dependencies, builds React and starts one local server. On later
+runs, add `--skip-build` to reuse an unchanged frontend.
 
-| Mode | Who chooses the plan? | What to check |
-| --- | --- | --- |
-| Explore | You set the measure, filters and grouping | Verify the result manually |
-| Demo | Preset questions use handwritten plans | Replace the sample and watch the answer change |
-| [Ask AI](docs/guide.md#ask-a-question-with-ai) | A configured model interprets your question | Check whether the filters match your intent |
+**How much did we sell?** The [sample](src/mini_llm_analytics/sales.csv)
+contains 100 deals worth **$84,099**. Only 86 were paid, worth **$69,519**.
+Including pending and cancelled deals would overstate paid sales by **$14,580**.
+Choose **Examples** → **How much did we sell?** to try both interpretations offline.
+
+![React workspace showing paid sales by category and the matching rows](docs/media/react-sales.png)
+
+## Try a different table
+
+Upload the [vehicle log](evals/general/vehicles.csv) using the default settings.
+Group by `accident_date` with the **Year** interval. In 2024 there were
+**three accidents involving two vehicles**. Change **Measure** from
+**Count rows** to **Count distinct** on `vehicle_id`. Check the repeated ID
+`001` in the source rows. [Follow the steps](docs/walkthrough.md#count-vehicles-and-accidents)
+or [inspect a real Qwen proposal](docs/walkthrough.md#review-a-real-model-proposal).
+
+| Task | What happens |
+| --- | --- |
+| Review a table | Inspect suggested types, missing values and original cells before confirming changes. |
+| Analyze manually | Filter, group and compare values. Reopen earlier calculations from tab-local history. |
+| Try a preset | Sales examples use handwritten plans on the active sales table. |
+| [Ask a model](docs/guide.md#ask-a-question-with-ai) | Approve the provider and shared inputs. Inspect the proposed operation and filters before execution. |
 
 ## Where the model failed
 
@@ -56,52 +65,32 @@ used local inference. Electricity and hardware costs were not measured.
 
 ```mermaid
 flowchart LR
-    Q[Question] --> M[LLM planner]
-    M --> V{Validate plan}
-    V -->|Allowed| P[Python executor]
-    V -->|Other outcome| S[Explain or ask for clarification]
-    F[CSV or Excel] --> D[Validated rows]
+    Q[Question and approved schema] --> M[LLM planner]
+    M --> V{Validate proposal}
+    V -->|Supported| R[Review in React]
+    V -->|Other outcome| S[Explain or clarify]
+    R -->|Approved| P[Validate and execute in Python]
+    C[Manual controls or preset] --> P
+    F[CSV or Excel] --> D[Local typed table]
     D --> P
-    P --> R[Result and matching rows]
+    P --> A[Result and matching rows]
 ```
 
-The [Streamlit sales planner](src/mini_llm_analytics/planner.py) sends the question, instructions
-and a fixed schema. Uploaded rows stay in the app. Keep sensitive details out of
-the question. The [sales contract](src/mini_llm_analytics/schemas.py) allows
-five operations and two dimensions. The app never executes model-generated code.
+The [general planner](src/mini_llm_analytics/table_planner.py) receives the question
+and selected field descriptions. You can rename sensitive labels. The
+[sales planner](src/mini_llm_analytics/planner.py) uses a fixed schema.
+Neither attaches rows or filenames. Questions and labels can contain private
+information. The application never executes model-generated code.
 
-Upload a CSV or Excel file to [inspect its columns locally](docs/guide.md#try-your-own-data).
-Try the [vehicle log](evals/general/vehicles.csv) to see how four accident records
-can contain just three distinct vehicle IDs. The general table view supports
-type review and column statistics. The Streamlit calculation controls and AI
-questions still require the [sales profile](docs/guide.md#sales-profile).
+The [local API](docs/local-api.md) checks column IDs, types, operations and
+the table revision. The [shared executor](docs/table-queries.md) calculates
+the answer and identifies the source rows. The model can still choose the
+wrong field. In the vehicle log, two vehicles had accidents in 2024 and two
+were sold in 2024. The counts agree but the vehicles differ.
 
-The [general Python API](docs/table-queries.md) can filter and aggregate other
-tables offline. In the vehicle log, two vehicles had accidents in 2024 and two
-were sold in 2024. The counts agree but the vehicles differ. The example checks
-which rows each filter actually selected.
-
-The [local FastAPI service](docs/local-api.md) exposes the same table engine
-over HTTP. Open a file, review column types, submit a structured plan and
-inspect a page of matching rows. Manual analysis works without a model or API key.
-The [React workspace](frontend/README.md) lets you check column types,
-filter an uploaded table and compare groups. Try the
-[vehicle log walkthrough](frontend/README.md#analyze-an-upload).
-Switch from counting accidents to counting vehicles, then inspect the
-source rows behind each result. Reopen earlier calculations from the
-[history drawer](frontend/README.md#revisit-a-calculation) in the same tab.
-For [optional natural language questions](frontend/README.md#ask-about-an-upload),
-review the question and column labels before sharing them with a model.
-Inspect the proposed measure, filters and grouping before running the
-calculation locally. This workflow is separate from the sales evaluation above.
-
-For the [sales workflow in React](docs/ui-parity.md), open the bundled sample
-or check **Use sales profile** before selecting a compatible file. Review
-the calculation and matching deals, try offline questions or approve a
-question for the configured model. Streamlit remains available during migration.
-
-The separate [legacy experiment](experiments/legacy_agent/README.md) can execute
-generated Python without a sandbox. Keep it out of deployments.
+Use this on a trusted local machine. There is no multi-user authentication.
+The [legacy experiment](experiments/legacy_agent/README.md) can execute
+generated Python without a sandbox and is excluded from the app.
 
 ## Verify the results
 
@@ -111,7 +100,9 @@ uv run --locked pytest --cov=mini_llm_analytics --cov-report=term-missing
 ```
 
 The first command verifies the input files, reruns saved plans locally and
-re-scores all recorded answers. The second runs the full test suite.
+re-scores all recorded answers. The second runs the Python suite.
+[Frontend checks](frontend/README.md#check-the-build) cover TypeScript,
+React and real browser workflows against the local API.
 The [evaluation guide](evals/README.md) explains how to collect
 fresh model responses and measure accuracy, latency, retries and token usage.
 

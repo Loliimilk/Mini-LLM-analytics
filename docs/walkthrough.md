@@ -1,38 +1,58 @@
 # Can you verify the model's answer?
 
-[Watch the 60-second walkthrough](media/sales-walkthrough.mp4) · [Run the app](guide.md#run-locally) · [Read the model report](../evals/reports/extension-2026-12-24/README.md)
+[Run the app](guide.md#run-locally) · [Inspect a real model failure](#inspect-a-real-model-failure)
 
-The screen recording follows one calculation from manual filters to a live
-question for local Qwen3.5 4B. Watch for **$1,002.93** in both views.
-The model took about 42 seconds to respond in this session. The video shortens
-that wait to about three seconds. The question and result are shown as recorded.
+## Count vehicles and accidents
 
-## Follow the calculation
+1. Choose **Upload file**, leave **Use sales profile** unchecked and select
+   the [vehicle log](../evals/general/vehicles.csv). Check the preview and
+   select **Use this file**. Each row records one accident.
+2. Select **Group by**, choose `accident_date`, set **Interval** to **Year**
+   and apply. The 2024 group has three rows.
+3. Select **Measure** → **Count distinct**, choose `vehicle_id` and apply.
+   The 2024 group now shows two vehicles. ID `001` appeared twice.
+4. Switch to **Average** on `repair_cost`. The 2024 average is 400.
+   The 2025 amount is missing. Check **Excluded** in the source rows.
+5. Use **History** to reopen the distinct count.
 
-| Time | Action | What to look for |
-| --- | --- | --- |
-| 0:00 | Start in **Explore** and choose **Paid**. | The total falls from $84,099 for 100 deals to $69,519 for 86 paid deals. |
-| 0:06 | Choose **Electronics** under **Category**. | 27 paid deals add up to $27,079. |
-| 0:11 | Set **Measure** to **Average deal amount**. | The average is $1,002.93. |
-| 0:17 | Switch to [Ask AI](guide.md#ask-a-question-with-ai). | Each question starts fresh. Specify the payment status again. |
-| 0:20 | Type **What is the average paid deal amount by category?** and click **Ask**. | The model chooses the operation, filter and grouping. |
-| 0:31 | Hover over the Electronics bar. | Its average matches the manual result. |
-| 0:39 | Open **Calculation details**. | Check `average`, `Paid` and `group_by: category`. The category filter is null so all five groups are included. |
-| 0:51 | Inspect **Matching rows**. | The grouped calculation uses all 86 paid deals. |
+![Distinct vehicle IDs grouped by accident year in the React workspace](media/react-vehicles.png)
 
-## Try the same chart offline
+## Review a real model proposal
 
-Without a model, choose **Demo** and select **What is the average paid amount
-by category?** This uses a preset plan. To explore why payment status matters,
-select **How much did we sell?** and try both answers.
+With [model planning enabled](guide.md#ask-a-question-with-ai), ask
+**How many distinct vehicle IDs had an accident in 2024?** Share just
+`vehicle_id` and `accident_date`. Review the proposal before running it.
 
-![The demo asks the user to choose Paid only or All deals](media/clarification.png)
+![Local Qwen proposal with a distinct count and both date boundaries](media/react-plan.png)
+
+This single request to local Qwen3.5 4B took 63.477 seconds in one attempt.
+It used 366 input tokens and 119 output tokens. The time describes this
+request only. The automated browser suite simulates model responses.
+
+Look for a distinct count and an inclusive range from January 1 through
+December 31 on `accident_date`. Run the calculation and check the IDs.
+The three rows are `001`, `001` and `002`. Filtering by `sale_year` instead
+would also give two unique vehicles, but they would be `002` and `003`.
+Checking only the final count would miss that mistake.
+
+Select the filename and **Return to sales sample** to continue.
+
+## Check a sales question offline
+
+Open **Examples** → **How much did we sell?** Choose **Paid only** for
+$69,519 across 86 deals. Try **All deals** for $84,099 across 100 deals.
+The difference is the value of pending and cancelled deals. The question
+alone leaves the business definition open.
+
+Select **Examples** → **What is the average paid amount by category?**
+The Electronics group shows **$1,002.93**. Expand **How it’s calculated**
+to inspect the plan. Check the payment status filter and the grouping.
+Select Electronics and **Filter to this group** to inspect the 27 deals.
 
 ## Check one bar independently
 
-In **Explore**, set **Deal status** to **Paid** and **Category** to
-**Electronics**. Keep **Total deal amount** and no grouping. The app should
-show 27 deals worth $27,079. Divide that total by 27 to check the chart.
+Change **Measure** to **Total amount**. The paid electronics total is
+$27,079. Divide that total by 27 to check the chart.
 
 To repeat this check outside the app, run the following Python from the
 repository root. It reads the sample directly with the standard library.
@@ -54,10 +74,10 @@ mean = Decimal(sum(amounts)) / len(amounts)
 assert mean.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP) == Decimal("1002.93")
 ```
 
-For a quick check with different input, select **Use sales profile for uploads** and upload the
-[11-deal file](../evals/datasets/extension_sales.csv). In **Demo**, select
-**What is the total amount of paid deals?** The same plan now matches six
-deals worth $2,045. Choose **Return to sample** to restore the sample.
+For a second input, check **Use sales profile** before uploading the
+[11-deal file](../evals/datasets/extension_sales.csv). Under **Examples**,
+select **What is the total amount of paid deals?** The same plan now matches
+six deals worth $2,045. Use the filename menu to return to the sample.
 
 ## Inspect a real model failure
 
@@ -70,7 +90,7 @@ The question asked about Books. The model selected Clothing. You can replay
 the saved decision on the original sample to see why a valid plan can produce
 a misleading count.
 
-To try a fresh question, [configure Ask AI](guide.md#ask-a-question-with-ai).
+To try a fresh question, [enable model planning](guide.md#ask-a-question-with-ai).
 Ask **How much was paid for electronics?** Compare the category, status, row
 count and total against the independent calculation above. A new model response
 can differ from the saved results.

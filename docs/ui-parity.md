@@ -1,8 +1,11 @@
 # Moving from Streamlit to React
 
-The [React workspace](../frontend/README.md#run-locally) uses FastAPI to
-run calculations locally. [Streamlit](../README.md#try-it-without-an-api-key)
-remains available while the new interface is being checked.
+The [React workspace](../README.md#try-it-without-an-api-key) and FastAPI now
+run together. Streamlit was retired after the sales workflow checks.
+The [last version with both interfaces](https://github.com/Loliimilk/Mini-LLM-analytics/tree/b582ce399733770b628d11b2d2502f3298a7adc9)
+and the [original Streamlit recording](media/sales-walkthrough.mp4) document the
+previous interface. The recording shortens a 42-second model request to about
+three seconds. Use the [current walkthrough](walkthrough.md) to reproduce the calculation.
 
 | Streamlit task | Where to find it in React | What to check |
 | --- | --- | --- |
@@ -25,8 +28,8 @@ table because the group values do not add up to the overall answer.
 The sales profile validates every row and keeps only category, status and
 one whole, nonnegative amount field. The header determines USD or RUB.
 There is no conversion. See the [accepted labels and limits](guide.md#sales-profile).
-Use the general profile for other categories, additional columns or custom
-types. The original file stays unchanged.
+Reopen the original file with the sales checkbox off for other categories,
+additional columns or custom types. The original file stays unchanged.
 
 Sales questions use a fixed schema. General questions use the column labels
 you approve. Questions start from the whole table. A model can misunderstand

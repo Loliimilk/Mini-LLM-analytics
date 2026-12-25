@@ -147,8 +147,11 @@ storage. Close the drawer before sharing your screen if filters are private.
 
 ## Run locally
 
-Use Python 3.12 with uv 0.14.0, Node.js 24 and pnpm 11.25.0. In the first
-terminal, start the API from the repository root.
+For a normal local run, use [the one-command launcher](../docs/guide.md#run-locally).
+The steps below are for development with live reloading. Stop the combined
+server first if it is using port 8000. Use Python 3.12 with uv 0.14.0,
+Node.js 24 and pnpm 11.25.0. In the first terminal, start the API from the
+repository root.
 
 ```sh
 uv sync --locked
@@ -177,9 +180,9 @@ pnpm test
 pnpm build
 ```
 
-For browser tests, leave ports 8001 and 4173 free. The test script creates
-a separate build in `dist-e2e`. Playwright starts FastAPI and Vite. With
-uv available on PATH, run
+For browser tests, leave port 8001 free. The test script rebuilds
+`dist`. Playwright starts the same single-server launcher as the normal
+workspace with planning disabled. With uv available on PATH, run
 
 ```sh
 pnpm exec playwright install chromium

@@ -3,7 +3,8 @@
 The FastAPI application runs structured calculations on one table per session.
 It uses the same loader, profiler and executor as the Python examples.
 Manual operations work offline. Only `POST /plan` and `POST /sales/plan`
-can call a configured model. The Streamlit UI still works independently.
+can call a configured model. The [workspace launcher](guide.md#run-locally)
+serves both React and these routes. The command below starts only the API.
 
 ## Start the server
 

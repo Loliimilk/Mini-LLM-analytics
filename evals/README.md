@@ -36,7 +36,8 @@ a model or measure new latency. Several runs reuse the same questions.
 
 From the repository root, install the locked environment and configure the
 [provider](../docs/guide.md#ask-a-question-with-ai). Start your model server first.
-The evaluation calls the same service as **Ask AI**. The offline demo is not used.
+The evaluation calls the sales planner and executor directly. It bypasses
+the browser, offline presets and the general table planner.
 
 ```sh
 uv sync --locked
