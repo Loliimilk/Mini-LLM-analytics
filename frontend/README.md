@@ -6,9 +6,8 @@ measure or grouping, inspect the contributing deals and export the selected
 sample rows. History is kept in memory for the current tab.
 
 **Ask** matches the questions listed under **Examples**. These are preset
-plans. The client makes no LLM calls. Calculations in this UI currently
-apply to the built-in sales sample. Uploaded tables support type review
-and row inspection.
+plans. The client makes no LLM calls. Preset questions, history and export
+are available on the sales sample. Uploaded tables use the controls below.
 To use the existing sales AI workflow, run [Streamlit](../README.md#try-it-without-an-api-key).
 
 ## Review a table
@@ -23,10 +22,40 @@ To use the existing sales AI workflow, run [Streamlit](../README.md#try-it-witho
    leading zeros. Select **Cancel** to keep the current interpretation.
 4. Choose **Confirm type** or **Apply type** to save an interpretation for
    this session. A conversion must succeed on every nonblank value. Each
-   saved edit creates a fresh revision and returns to the first page.
+   saved edit creates a fresh revision, clears the analysis and returns to
+   the first page. Review types before setting up filters.
 5. Select the filename and **Return to sales sample** to leave the uploaded
    table. Refreshing the browser also starts a fresh session. The local
    file is never modified.
+
+## Analyze an upload
+
+Try these steps on the [vehicle log](../evals/general/vehicles.csv). Each
+row represents one recorded accident. A vehicle can appear more than once.
+
+1. Select **Group by**, choose `accident_date`, set **Interval** to **Year**
+   and apply. The default row count shows three accidents in 2024 and one
+   in 2025.
+2. Select **Measure**, choose **Count distinct** and pick `vehicle_id`.
+   The same three rows in 2024 represent two vehicles. Overall distinct
+   counts use the full selection because groups can overlap.
+3. Switch to **Average** on `repair_cost`. The three known costs average
+   400. The fourth row stays visible with an **Excluded** label. The dash
+   for 2025 means that no cost was recorded.
+4. Select the 2024 group and choose **Filter to this group**. The two
+   date bounds identify the year. Click a filter to edit it or its cross
+   to remove it. **Reset** returns to the unfiltered table overview.
+
+**Filters** combines up to eight conditions. Text matches are exact and
+case-sensitive. Use the missing or present checks for blanks. Numeric
+columns also support sums, minimums and maximums. If the engine detects
+mixed units, filter to a single unit before calculating.
+
+The chart selector shows compatible views. A donut compares a small number
+of nonnegative parts of a total, such as row counts. Bars compare values
+including averages. Negative values and all-zero series use a table.
+Groups and source rows have independent pages. See the
+[calculation rules](../docs/table-queries.md) for limits and unit handling.
 
 ## Run locally
 
@@ -75,9 +104,10 @@ To use an existing Chrome installation, skip the browser download and set
 
 ## Data flow
 
-The React components use `sales.ts` to map the current selections to column
-IDs from the sample profile. `api.ts` sends the plan and the session token
-to FastAPI. Python computes the result and group averages. The browser
+The React components use `sales.ts` for the sample and `analysis.ts` for
+uploaded tables. Plans refer to column IDs and the current profile revision.
+`api.ts` sends the same plan for the result and the source rows, with
+the session token in the authorization header. Python computes aggregates. The browser
 formats amounts, draws SVG sectors and pages through the matching rows.
 The bundled sample fits in one API response of at most 100 rows. This
 assumption is specific to the sample. Uploaded tables have independent
