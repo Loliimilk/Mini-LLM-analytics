@@ -24,6 +24,8 @@ import { Header, type OpenTable, type UploadedTable } from "./Files";
 import f from "./files.module.css";
 import s from "./workspace.module.css";
 
+import { HistoryButton } from "./HistoryDrawer";
+import { planKey, tableEntry, useHistory } from "./history";
 import { AnalysisControls } from "./AnalysisControls";
 import { AnalysisResult } from "./AnalysisResult";
 import { basePlan, titleFor } from "./analysis";
@@ -167,6 +169,7 @@ function TableRows({
 }
 
 function Analysis({
+  fileName,
   session,
   edit,
   refresh,
@@ -176,8 +179,10 @@ function Analysis({
   edit: (column: Column) => void;
   refresh: () => void;
   review: () => void;
+  fileName: string;
 }) {
   const { profile } = session;
+  const history = useHistory<Plan>();
   const [initial] = useState(() => basePlan(profile));
   const [report, setReport] = useState<{ plan: Plan; result: Calculation }>();
   const [busy, setBusy] = useState(false);
@@ -193,6 +198,7 @@ function Analysis({
     try {
       const result = await calculate(session, next);
       setReport({ plan: next, result });
+      history.record(tableEntry(profile, next, result));
     } catch (err) {
       setError(messageFor(err));
     } finally {
@@ -241,6 +247,12 @@ function Analysis({
                   )}
                 </>
               )}
+              <HistoryButton
+                file={fileName}
+                history={history}
+                current={report ? planKey(plan) : undefined}
+                restore={run}
+              />
             </div>
           </div>
           <AnalysisControls session={session} plan={plan} apply={run} />
@@ -287,8 +299,15 @@ export function TableWorkspace({
   onOpen: OpenTable;
   returnToSample: () => void;
 }) {
-  const [session, setSession] = useState(file.session);
   const [panel, setPanel] = useState<"details" | "columns" | Column>();
+  const [expired, setExpired] = useState(false);
+  const [session, setSession] = useState<Session>(() => ({
+    ...file.session,
+    onExpired: () => {
+      setPanel(undefined);
+      setExpired(true);
+    },
+  }));
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const { profile } = session;
@@ -321,22 +340,30 @@ export function TableWorkspace({
     <>
       <Header
         name={file.name}
-        profile={profile}
+        profile={expired ? undefined : profile}
         onDetails={() => setPanel("details")}
         onOpen={onOpen}
       />
       <main className={s.wrap} id="workspace">
-        {notice && (
+        {!expired && notice && (
           <p className={f.notice} role="status">
             {notice}
           </p>
         )}
-        {error ? (
-          <p role="alert">
-            {error} Upload the file again or return to the sample.
-          </p>
+        {!expired && error && (
+          <div className={s.failure} role="alert">
+            {error}
+            <button onClick={refresh}>Try again</button>
+          </div>
+        )}
+        {expired ? (
+          <div className={s.failure} role="alert">
+            Session expired. Upload the file again to start a new analysis.
+            <button onClick={returnToSample}>Return to sample</button>
+          </div>
         ) : (
           <Analysis
+            fileName={file.name}
             key={profile.revision}
             review={() => setPanel("columns")}
             session={session}

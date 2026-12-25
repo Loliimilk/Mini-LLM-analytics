@@ -5,7 +5,6 @@ import {
   ChevronDown,
   ChevronRight,
   CornerDownLeft,
-  History,
   Layers,
   ListFilter,
   Search,
@@ -21,20 +20,26 @@ import {
 } from "./sales";
 import s from "./workspace.module.css";
 
-export interface Entry {
-  selection: Selection;
-  value: string;
-}
+import { HistoryButton } from "./HistoryDrawer";
+import type { HistoryState } from "./history";
 
 type Run = (selection: Selection) => void;
 
-export function Question({ run, recent }: { run: Run; recent: Entry[] }) {
-  const [dialog, setDialog] = useState<"History" | "Examples">();
+export function Question({
+  run,
+  history,
+  current,
+}: {
+  run: Run;
+  history: HistoryState<Selection>;
+  current: string;
+}) {
+  const [showExamples, setShowExamples] = useState(false);
   const [question, setQuestion] = useState("");
   const [unknown, setUnknown] = useState(false);
 
   function choose(selection: Selection) {
-    setDialog(undefined);
+    setShowExamples(false);
     setQuestion("");
     setUnknown(false);
     run(selection);
@@ -46,7 +51,7 @@ export function Question({ run, recent }: { run: Run; recent: Entry[] }) {
         onSubmit={(e) => {
           e.preventDefault();
           const text = question.trim().toLowerCase().replace(/\?$/, "");
-          if (!text) return setDialog("Examples");
+          if (!text) return setShowExamples(true);
           const match = examples.find(
             (item) => item.question.toLowerCase().replace(/\?$/, "") === text,
           );
@@ -68,11 +73,13 @@ export function Question({ run, recent }: { run: Run; recent: Entry[] }) {
               setUnknown(false);
             }}
           />
-          <button type="button" onClick={() => setDialog("History")}>
-            <History />
-            History
-          </button>
-          <button type="button" onClick={() => setDialog("Examples")}>
+          <HistoryButton
+            file="sales.csv"
+            history={history}
+            current={current}
+            restore={choose}
+          />
+          <button type="button" onClick={() => setShowExamples(true)}>
             Examples
             <ChevronDown />
           </button>
@@ -88,50 +95,19 @@ export function Question({ run, recent }: { run: Run; recent: Entry[] }) {
           the filters.
         </p>
       )}
-      {dialog && (
-        <Dialog
-          title={dialog}
-          drawer={dialog === "History"}
-          close={() => setDialog(undefined)}
-        >
-          {dialog === "Examples" ? (
-            <>
-              <p>Run a preset calculation on sales.csv.</p>
-              {examples.map((item) => (
-                <button
-                  key={item.question}
-                  className={s.option}
-                  onClick={() => choose(item.selection)}
-                >
-                  {item.question}
-                  <ChevronRight />
-                </button>
-              ))}
-            </>
-          ) : (
-            <>
-              <p>sales.csv</p>
-              {recent.map(({ selection, value }, i) => (
-                <button
-                  key={JSON.stringify(selection)}
-                  className={s.option}
-                  aria-current={i === 0}
-                  onClick={() => choose(selection)}
-                >
-                  <span>
-                    {titleFor(selection)}
-                    <small>
-                      {[selection.status, selection.category]
-                        .filter(Boolean)
-                        .join(", ") || "All rows"}
-                    </small>
-                    <strong>{value}</strong>
-                  </span>
-                  {i ? <ChevronRight /> : <Check />}
-                </button>
-              ))}
-            </>
-          )}
+      {showExamples && (
+        <Dialog title="Examples" close={() => setShowExamples(false)}>
+          <p>Run a preset calculation on sales.csv.</p>
+          {examples.map((item) => (
+            <button
+              key={item.question}
+              className={s.option}
+              onClick={() => choose(item.selection)}
+            >
+              {item.question}
+              <ChevronRight />
+            </button>
+          ))}
         </Dialog>
       )}
     </section>

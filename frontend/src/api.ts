@@ -20,6 +20,7 @@ export interface Profile {
 export interface Session {
   token: string;
   profile: Profile;
+  onExpired?: () => void;
 }
 
 export type Operation =
@@ -72,13 +73,18 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, init: RequestInit): Promise<T> {
+async function request<T>(
+  path: string,
+  init: RequestInit,
+  session?: Session,
+): Promise<T> {
   const response = await fetch("/api/v1/" + path, {
     signal: AbortSignal.timeout(30000),
     ...init,
     cache: "no-store",
   });
   if (!response.ok) {
+    if (response.status === 401) session?.onExpired?.();
     const problem = await response.json().catch(() => null);
     throw new ApiError(
       response.status,
@@ -119,11 +125,18 @@ export function closeTable(session: Session) {
 }
 
 function post<T>(path: string, session: Session, plan: Plan) {
-  return request<T>(path, {
-    method: "POST",
-    headers: { ...authorization(session), "Content-Type": "application/json" },
-    body: JSON.stringify(plan),
-  });
+  return request<T>(
+    path,
+    {
+      method: "POST",
+      headers: {
+        ...authorization(session),
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(plan),
+    },
+    session,
+  );
 }
 
 export function calculate(session: Session, plan: Plan) {
@@ -159,7 +172,11 @@ export interface ReadingPreview {
 }
 
 export function getProfile(session: Session) {
-  return request<Profile>("table", { headers: authorization(session) });
+  return request<Profile>(
+    "table",
+    { headers: authorization(session) },
+    session,
+  );
 }
 
 function readingRequest(session: Session, column: string, reading: string) {
@@ -178,17 +195,25 @@ export function previewReading(
   column: string,
   reading: string,
 ) {
-  return request<ReadingPreview>("table/preview", {
-    method: "POST",
-    ...readingRequest(session, column, reading),
-  });
+  return request<ReadingPreview>(
+    "table/preview",
+    {
+      method: "POST",
+      ...readingRequest(session, column, reading),
+    },
+    session,
+  );
 }
 
 export function saveReading(session: Session, column: string, reading: string) {
-  return request<Profile>("table", {
-    method: "PATCH",
-    ...readingRequest(session, column, reading),
-  });
+  return request<Profile>(
+    "table",
+    {
+      method: "PATCH",
+      ...readingRequest(session, column, reading),
+    },
+    session,
+  );
 }
 
 export function messageFor(error: unknown) {

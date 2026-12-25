@@ -148,7 +148,9 @@ export function AnalysisResult({ plan, result, profile, apply }: Props) {
                   <tr
                     key={offset + index}
                     data-active={g === active}
-                    onMouseEnter={() => setActive(g)}
+                    onMouseMove={() => {
+                      if (active !== g) setActive(g);
+                    }}
                     onMouseLeave={() => setActive(undefined)}
                     onClick={() => setDetail(g)}
                   >

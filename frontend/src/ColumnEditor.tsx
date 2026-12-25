@@ -115,8 +115,8 @@ export function ColumnEditor({
             </p>
           )}
           <p>
-            All rows checked. You can change the type again using the original
-            values.
+            All rows checked. Saving resets the analysis and history. You can
+            change the type again using the original values.
           </p>
         </>
       ) : (

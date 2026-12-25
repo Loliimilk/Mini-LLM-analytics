@@ -47,7 +47,9 @@ export function Donut<T extends { value: string | number | null }>({
             strokeDasharray={`${length - gap} ${100 - length + gap}`}
             strokeDashoffset={(-100 * start) / total - gap / 2}
             opacity={active && active !== g ? 0.32 : 1}
-            onMouseEnter={() => onHover(g)}
+            onMouseMove={() => {
+              if (active !== g) onHover(g);
+            }}
             onClick={() => onSelect(g)}
           />
         );
@@ -182,7 +184,9 @@ export function Chart({
               <tr
                 key={g.key}
                 data-active={active?.key === g.key}
-                onMouseEnter={() => setActive(g)}
+                onMouseMove={() => {
+                  if (active !== g) setActive(g);
+                }}
                 onMouseLeave={() => setActive(undefined)}
                 onClick={() => onSelect(g)}
               >

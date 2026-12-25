@@ -1,0 +1,166 @@
+dialog[open]:has(.list) {
+  --pad: clamp(16px, 5vw, 24px);
+  display: flex;
+  flex-direction: column;
+  padding: 18px var(--pad) 0;
+  box-shadow: -12px 0 44px #1719411a;
+}
+.top,
+.list,
+.footer {
+  color: var(--muted);
+  font-size: 15px;
+}
+.top {
+  padding: 2px 0 16px;
+}
+.top > div {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.top label,
+.meta,
+.meta span,
+.total,
+.footer {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.top label {
+  margin-top: 12px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.top label:focus-within {
+  outline: 2px solid var(--accent);
+}
+.top input {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 0;
+  border: none;
+  outline: none;
+  color: var(--ink);
+}
+.list {
+  flex: 1;
+  min-height: min(120px, 35dvh);
+  overflow: auto;
+  overscroll-behavior: contain;
+  margin-inline: calc(-1 * var(--pad));
+  border-top: 1px solid var(--rule);
+  scrollbar-width: thin;
+}
+.row {
+  position: relative;
+  border-bottom: 1px solid var(--rule);
+}
+.row:hover {
+  background: #f8f9fc;
+}
+.reopen {
+  width: 100%;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  padding: 15px var(--pad);
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.32;
+  font-weight: 450;
+}
+.reopen[aria-current] {
+  background: #f6f6ff;
+  box-shadow: inset 3px 0 var(--accent);
+}
+.reopen:focus-visible {
+  outline-offset: -3px;
+}
+.meta,
+.total {
+  font-size: 14px;
+}
+.meta {
+  padding-right: 34px;
+  margin-bottom: 4px;
+}
+.meta span {
+  color: var(--accent);
+  gap: 4px;
+  font-weight: 600;
+}
+.reopen strong {
+  font-size: 17px;
+  font-weight: 625;
+  color: var(--ink);
+  letter-spacing: -0.015em;
+}
+.total {
+  margin-top: 4px;
+}
+.total b {
+  font-size: 20px;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+  font-weight: 620;
+  min-width: 0;
+}
+.total span {
+  flex: none;
+}
+.total svg {
+  margin-left: auto;
+}
+.reopen:hover :is(svg, strong) {
+  color: var(--accent);
+}
+.remove {
+  position: absolute;
+  top: 7px;
+  right: var(--pad);
+  width: 34px;
+  border-radius: 5px;
+}
+.remove svg,
+.meta svg {
+  width: 16px;
+  height: 16px;
+}
+.remove:hover {
+  background: #fff0f3;
+  color: #a52c3b;
+}
+.footer {
+  justify-content: space-between;
+  min-height: 58px;
+  border-top: 1px solid var(--rule);
+  margin-inline: calc(-1 * var(--pad));
+  padding: 8px var(--pad);
+}
+.footer button {
+  color: var(--accent);
+}
+.footer button:hover {
+  text-decoration: underline;
+}
+.empty {
+  padding: clamp(24px, 17vh, 140px) 20px 20px;
+  text-align: center;
+}
+.empty svg {
+  width: 28px;
+  height: 28px;
+}
+.empty h3 {
+  margin: 10px 0 6px;
+  font-size: 19px;
+  color: var(--ink);
+}
+.empty p {
+  margin: 0 auto;
+  max-width: 230px;
+}

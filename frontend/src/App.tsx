@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { ChartPie, ChevronDown, Table2 } from "lucide-react";
 import { ApiError, closeTable, openSample, type Session } from "./api";
 import { Chart } from "./Chart";
-import { Question, ReportHeading, type Entry } from "./Controls";
+import { salesEntry, salesKey, useHistory } from "./history";
+import { Question, ReportHeading } from "./Controls";
 import { Dialog } from "./Dialog";
 import { Header, type OpenTable, type UploadedTable } from "./Files";
 import { TableWorkspace } from "./TableWorkspace";
@@ -19,7 +20,8 @@ import s from "./workspace.module.css";
 
 function useSample() {
   const [report, setReport] = useState<Report>();
-  const [recent, setRecent] = useState<Entry[]>([]);
+  const history = useHistory<Selection>();
+  const { record } = history;
   const [error, setError] = useState("");
   const [pending, setPending] = useState<Selection>(initial);
   const [busy, setBusy] = useState(true);
@@ -46,22 +48,7 @@ function useSample() {
         if (disposed) return;
         setReport(data);
         setError("");
-        const entry = {
-          selection: pending,
-          value:
-            data.result.value === null
-              ? "No matches"
-              : format(data.result.value, pending.operation),
-        };
-        setRecent((previous) =>
-          [
-            entry,
-            ...previous.filter(
-              (item) =>
-                JSON.stringify(item.selection) !== JSON.stringify(pending),
-            ),
-          ].slice(0, 20),
-        );
+        record(salesEntry(data));
       } catch (err) {
         if (disposed) return;
         if (err instanceof ApiError && err.status === 401) release();
@@ -79,7 +66,7 @@ function useSample() {
       disposed = true;
       window.removeEventListener("pagehide", onHide);
     };
-  }, [pending]);
+  }, [pending, record]);
 
   useEffect(
     () => () => {
@@ -96,7 +83,7 @@ function useSample() {
   }
   return {
     report,
-    recent,
+    history,
     error,
     busy,
     run,
@@ -124,7 +111,7 @@ export function App() {
 }
 
 function SalesWorkspace({ onOpen }: { onOpen: OpenTable }) {
-  const { report, recent, error, busy, run, pending, profile } = useSample();
+  const { report, history, error, busy, run, pending, profile } = useSample();
   const [panel, setPanel] = useState<"Columns" | "sales.csv">();
   const [group, setGroup] = useState<Report["groups"][number]>();
   const [tableOnly, setTableOnly] = useState(false);
@@ -153,7 +140,11 @@ function SalesWorkspace({ onOpen }: { onOpen: OpenTable }) {
         )}
         {report && selection && profile && (
           <div aria-busy={busy} inert={busy}>
-            <Question run={run} recent={recent} />
+            <Question
+              run={run}
+              history={history}
+              current={salesKey(selection)}
+            />
             <ReportHeading
               selection={selection}
               total={profile.total_rows}
@@ -161,7 +152,7 @@ function SalesWorkspace({ onOpen }: { onOpen: OpenTable }) {
               run={run}
             />
             <Chart
-              key={JSON.stringify(selection)}
+              key={"chart:" + salesKey(selection)}
               report={report}
               tableOnly={tableOnly}
               onSelect={setGroup}
@@ -200,7 +191,7 @@ function SalesWorkspace({ onOpen }: { onOpen: OpenTable }) {
               )}
             </div>
             <Source
-              key={JSON.stringify(selection)}
+              key={"source:" + salesKey(selection)}
               rows={report.rows}
               showColumns={() => setPanel("Columns")}
             />
