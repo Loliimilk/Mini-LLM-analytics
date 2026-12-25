@@ -1,0 +1,200 @@
+import { useState } from "react";
+import { ArrowDown, ArrowUp, ChevronRight } from "lucide-react";
+import { colors, format, groupNames, measures, type Report } from "./sales";
+import s from "./workspace.module.css";
+
+type Category = Report["groups"][number];
+type Sort = "key" | "value" | "matched_rows" | "average";
+
+function Ring({
+  groups,
+  active,
+  onHover,
+  onSelect,
+  report,
+}: {
+  groups: Category[];
+  active?: Category;
+  onHover: (group?: Category) => void;
+  onSelect: (group: Category) => void;
+  report: Report;
+}) {
+  const { selection, result } = report;
+  const total = Number(result.value);
+  const label =
+    selection.operation === "sum" && selection.status === "Paid"
+      ? "Total paid"
+      : measures[selection.operation];
+  const count = active?.matched_rows ?? result.matched_rows;
+
+  return (
+    <div className={s.ring}>
+      <svg
+        viewBox="0 0 256 256"
+        aria-hidden="true"
+        onMouseLeave={() => onHover()}
+      >
+        {groups.map((g, index) => {
+          const start = groups
+            .slice(0, index)
+            .reduce((sum, item) => sum + Number(item.value), 0);
+          const length = (100 * Number(g.value)) / total;
+          const gap = Math.min(0.42, length / 4);
+          return (
+            <circle
+              key={g.key}
+              cx="128"
+              cy="128"
+              r="109"
+              fill="none"
+              strokeWidth="29"
+              transform="rotate(-90 128 128)"
+              pathLength="100"
+              stroke={colors[g.key]}
+              strokeDasharray={`${length - gap} ${100 - length + gap}`}
+              strokeDashoffset={(-100 * start) / total - gap / 2}
+              opacity={active && active.key !== g.key ? 0.32 : 1}
+              onMouseEnter={() => onHover(g)}
+              onClick={() => onSelect(g)}
+            />
+          );
+        })}
+      </svg>
+      <div>
+        <span>{active?.key ?? label}</span>
+        <strong>{format(active?.value ?? total, selection.operation)}</strong>
+        <span>
+          {count} {count === 1 ? "deal" : "deals"}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+export function Chart({
+  report,
+  tableOnly,
+  onSelect,
+}: {
+  report: Report;
+  tableOnly: boolean;
+  onSelect: (group: Category) => void;
+}) {
+  const { result, selection, groups } = report;
+  const [active, setActive] = useState<Category>();
+  const [sort, setSort] = useState<{ by: Sort; desc: boolean }>({
+    by: "value",
+    desc: true,
+  });
+  const ordered = [...groups].sort((a, b) => {
+    const diff =
+      sort.by === "key"
+        ? a.key.localeCompare(b.key, "en")
+        : Number(a[sort.by]) - Number(b[sort.by]);
+    return sort.desc ? -diff : diff;
+  });
+
+  function heading(by: Sort, name: string, style?: string) {
+    const current = by === sort.by;
+    return (
+      <th
+        className={style}
+        aria-sort={
+          current ? (sort.desc ? "descending" : "ascending") : undefined
+        }
+      >
+        <button
+          onClick={() =>
+            setSort({ by, desc: current ? !sort.desc : by !== "key" })
+          }
+        >
+          {name}
+          {current && (sort.desc ? <ArrowDown /> : <ArrowUp />)}
+        </button>
+      </th>
+    );
+  }
+
+  if (result.value === null)
+    return <p role="status">No deals match the selected filters.</p>;
+  const additive =
+    selection.operation !== "average" && Number(result.value) > 0;
+  const ring = !tableOnly && additive && groups.length > 1;
+  return (
+    <div className={s.visual}>
+      {ring ? (
+        <Ring
+          groups={groups}
+          report={report}
+          active={active}
+          onHover={setActive}
+          onSelect={onSelect}
+        />
+      ) : (
+        <div className={s.metric}>
+          <span>{measures[selection.operation]}</span>
+          <strong>{format(result.value, selection.operation)}</strong>
+        </div>
+      )}
+      {groups.length > 0 && (
+        <table className={s.summary} aria-label="Group results">
+          <thead>
+            <tr>
+              {heading("key", groupNames[selection.group])}
+              {selection.operation !== "count_rows" &&
+                heading("matched_rows", "Deals")}
+              {heading("value", measures[selection.operation])}
+              {selection.operation === "sum" &&
+                heading("average", "Avg. deal", s.average)}
+              {additive && <th className={s.share}>Share</th>}
+              <th className={s.go} aria-label="Details" />
+            </tr>
+          </thead>
+          <tbody>
+            {ordered.map((g) => (
+              <tr
+                key={g.key}
+                data-active={active?.key === g.key}
+                onMouseEnter={() => setActive(g)}
+                onMouseLeave={() => setActive(undefined)}
+                onClick={() => onSelect(g)}
+              >
+                <td>
+                  <button
+                    onFocus={() => setActive(g)}
+                    onBlur={() => setActive(undefined)}
+                  >
+                    {ring && <i style={{ backgroundColor: colors[g.key] }} />}
+                    {g.key}
+                  </button>
+                </td>
+                {selection.operation !== "count_rows" && (
+                  <td>{g.matched_rows}</td>
+                )}
+                <td>
+                  <strong>{format(g.value, selection.operation)}</strong>
+                </td>
+                {selection.operation === "sum" && (
+                  <td className={s.average}>
+                    {g.average == null ? "—" : format(g.average, "average")}
+                  </td>
+                )}
+                {additive && (
+                  <td className={s.share}>
+                    {((Number(g.value) / Number(result.value)) * 100).toFixed(
+                      1,
+                    )}
+                    %
+                  </td>
+                )}
+                <td className={s.go}>
+                  <ChevronRight />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
+  );
+}
