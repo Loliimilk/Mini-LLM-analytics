@@ -5,7 +5,7 @@ build-backend = "uv_build"
 [project]
 name = "mini-llm-analytics"
 version = "0.1.0"
-description = "Local CSV and Excel analysis with validated query plans and optional LLM assistance"
+description = "Local CSV and Excel analytics with reviewable LLM plans and reproducible evaluations"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
 dependencies = [

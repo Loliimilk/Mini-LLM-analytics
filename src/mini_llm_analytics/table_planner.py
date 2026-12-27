@@ -197,14 +197,22 @@ def _review_plan(
     return plan
 
 
-def propose(table: TableProfile, request: PlanRequest, settings: Settings) -> Proposal:
+def propose(
+    table: TableProfile,
+    request: PlanRequest,
+    settings: Settings,
+    *,
+    usage: Usage | None = None,
+    system: str = SYSTEM,
+) -> Proposal:
     request.check_approval(settings)
     payload = model_input(table, request)
-    usage = Usage()
+    if usage is None:
+        usage = Usage()
     start = perf_counter()
     raw = request_decision(
         settings,
-        SYSTEM,
+        system,
         json.dumps(payload, ensure_ascii=False),
         "table_decision",
         Decision.model_json_schema(),

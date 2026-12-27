@@ -19,6 +19,7 @@
     "share": ["vehicle_id", "sale_year", "accident_date", "repair_cost"]
   },
   "unconfirmed": {
+    "unconfirmed": ["vehicle_id"],
     "file": "vehicles.csv",
     "split": "dev",
     "row": null,
@@ -30,6 +31,7 @@
     "share": ["vehicle_id", "sale_year", "accident_date", "repair_cost"]
   },
   "mixed": {
+    "unconfirmed": ["when", "reading"],
     "file": "mixed.csv",
     "split": "dev",
     "row": "One observation. Date order and the meaning of reading are unconfirmed.",
