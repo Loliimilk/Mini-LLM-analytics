@@ -1,0 +1,235 @@
+{
+  "$defs": {
+    "Clarify": {
+      "additionalProperties": false,
+      "properties": {
+        "operation": {
+          "const": "clarify",
+          "title": "Operation",
+          "type": "string"
+        },
+        "reason": {
+          "enum": [
+            "date_field",
+            "date_order",
+            "identifier",
+            "column_type",
+            "scope"
+          ],
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "operation",
+        "reason"
+      ],
+      "title": "Clarify",
+      "type": "object"
+    },
+    "Decline": {
+      "additionalProperties": false,
+      "properties": {
+        "operation": {
+          "const": "unsupported",
+          "title": "Operation",
+          "type": "string"
+        },
+        "reason": {
+          "enum": [
+            "missing_data",
+            "operation"
+          ],
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "operation",
+        "reason"
+      ],
+      "title": "Decline",
+      "type": "object"
+    },
+    "Measure": {
+      "additionalProperties": false,
+      "properties": {
+        "operation": {
+          "enum": [
+            "count_distinct",
+            "sum",
+            "average",
+            "min",
+            "max"
+          ],
+          "title": "Operation",
+          "type": "string"
+        },
+        "column": {
+          "pattern": "^c[1-9][0-9]?$",
+          "title": "Column",
+          "type": "string"
+        },
+        "filters": {
+          "items": {
+            "$ref": "#/$defs/ProposedFilter"
+          },
+          "maxItems": 8,
+          "title": "Filters",
+          "type": "array"
+        },
+        "group_by": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProposedGroup"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "operation",
+        "column",
+        "filters",
+        "group_by"
+      ],
+      "title": "Measure",
+      "type": "object"
+    },
+    "ProposedFilter": {
+      "additionalProperties": false,
+      "properties": {
+        "column": {
+          "pattern": "^c[1-9][0-9]?$",
+          "title": "Column",
+          "type": "string"
+        },
+        "operator": {
+          "enum": [
+            "eq",
+            "lt",
+            "lte",
+            "gt",
+            "gte",
+            "is_missing",
+            "is_present"
+          ],
+          "title": "Operator",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Value"
+        }
+      },
+      "required": [
+        "column",
+        "operator",
+        "value"
+      ],
+      "title": "ProposedFilter",
+      "type": "object"
+    },
+    "ProposedGroup": {
+      "additionalProperties": false,
+      "properties": {
+        "column": {
+          "pattern": "^c[1-9][0-9]?$",
+          "title": "Column",
+          "type": "string"
+        },
+        "interval": {
+          "enum": [
+            "value",
+            "year"
+          ],
+          "title": "Interval",
+          "type": "string"
+        }
+      },
+      "required": [
+        "column",
+        "interval"
+      ],
+      "title": "ProposedGroup",
+      "type": "object"
+    },
+    "RowCount": {
+      "additionalProperties": false,
+      "properties": {
+        "operation": {
+          "const": "count_rows",
+          "title": "Operation",
+          "type": "string"
+        },
+        "filters": {
+          "items": {
+            "$ref": "#/$defs/ProposedFilter"
+          },
+          "maxItems": 8,
+          "title": "Filters",
+          "type": "array"
+        },
+        "group_by": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProposedGroup"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "operation",
+        "filters",
+        "group_by"
+      ],
+      "title": "RowCount",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "decision": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Clarify"
+        },
+        {
+          "$ref": "#/$defs/Decline"
+        },
+        {
+          "$ref": "#/$defs/RowCount"
+        },
+        {
+          "$ref": "#/$defs/Measure"
+        }
+      ],
+      "title": "Decision"
+    }
+  },
+  "required": [
+    "decision"
+  ],
+  "title": "Decision",
+  "type": "object"
+}

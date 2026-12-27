@@ -1,0 +1,104 @@
+{
+  "split": "check",
+  "predictions_sha256": "89539a7fa9b67cc8e390e610b0e91a98c488a5466ca5fa12840447e919b947c4",
+  "overall": {
+    "questions": 13,
+    "correct": 9,
+    "numeric_questions": 11,
+    "correct_plans": 8,
+    "correct_answers": 9,
+    "correct_selections": 9,
+    "clarifications": {
+      "correct": 0,
+      "questions": 1
+    },
+    "refusals": {
+      "correct": 1,
+      "questions": 1
+    },
+    "technical_failures": 0,
+    "outcomes": {
+      "success": 10,
+      "clarification_required": 1,
+      "no_matching_rows": 1,
+      "unsupported": 1
+    },
+    "failed_ids": [
+      "i03",
+      "t02",
+      "t05",
+      "t09"
+    ],
+    "latency_p50_ms": 43451.28,
+    "latency_p95_ms": 161831.82,
+    "http_attempts": 14,
+    "input_tokens": 8579,
+    "output_tokens": 1096,
+    "estimated_usd": null
+  },
+  "by_profile": {
+    "incidents": {
+      "questions": 3,
+      "correct": 2,
+      "numeric_questions": 3,
+      "correct_plans": 2,
+      "correct_answers": 2,
+      "correct_selections": 2,
+      "clarifications": {
+        "correct": 0,
+        "questions": 0
+      },
+      "refusals": {
+        "correct": 0,
+        "questions": 0
+      },
+      "technical_failures": 0,
+      "outcomes": {
+        "success": 2,
+        "clarification_required": 1
+      },
+      "failed_ids": [
+        "i03"
+      ],
+      "latency_p50_ms": 14489.48,
+      "latency_p95_ms": 28385.91,
+      "http_attempts": 3,
+      "input_tokens": 1853,
+      "output_tokens": 205,
+      "estimated_usd": null
+    },
+    "tickets": {
+      "questions": 10,
+      "correct": 7,
+      "numeric_questions": 8,
+      "correct_plans": 6,
+      "correct_answers": 7,
+      "correct_selections": 7,
+      "clarifications": {
+        "correct": 0,
+        "questions": 1
+      },
+      "refusals": {
+        "correct": 1,
+        "questions": 1
+      },
+      "technical_failures": 0,
+      "outcomes": {
+        "success": 8,
+        "no_matching_rows": 1,
+        "unsupported": 1
+      },
+      "failed_ids": [
+        "t02",
+        "t05",
+        "t09"
+      ],
+      "latency_p50_ms": 52428.15,
+      "latency_p95_ms": 161831.82,
+      "http_attempts": 11,
+      "input_tokens": 6726,
+      "output_tokens": 891,
+      "estimated_usd": null
+    }
+  }
+}

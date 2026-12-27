@@ -6,16 +6,18 @@ The [Python API](../../docs/table-queries.md) executes manual and reviewed plans
 The existing [sales evaluation](../README.md)
 and its archived runs are independent of these cases.
 
-## Reproduce the baseline
+The [business question suite](../business-v1/README.md) compares ordinary
+language with technical controls on the same task. It has separate runs
+for inferred and owner-confirmed profiles and its own scoring rules.
 
-At commit `29b98ed`, Python 3.12.16 on Windows passed 184 offline tests with 98%
-statement coverage (669 statements, 16 missed). Both Ruff checks passed.
-The suite covers the sample, legacy sales aliases, currencies, invalid inputs,
-manual calculations, the model boundary and replay of archived runs.
+## Verify the [recorded runs](../reports/general-2026-12-25/README.md) offline
 
-From the repository root, after installing the locked environment, run
+Run these commands from the repository root with [uv](../../docs/guide.md#run-locally).
+The first two replay recorded decisions without calling a model.
 
 ```sh
+uv run --locked python -m mini_llm_analytics.general_score evals/reports/general-2026-12-25/dev
+uv run --locked python -m mini_llm_analytics.general_score evals/reports/general-2026-12-25/check
 uv run --locked pytest -q tests/test_general_references.py
 uv run --locked pytest -q --cov=mini_llm_analytics --cov-report=term-missing
 uv run --locked ruff check .
@@ -28,9 +30,45 @@ that the raw loader preserves the cells and compare the three numeric sales case
 with the sales API. For all 25 executable cases the tests translate the fixture
 conditions into manual plans, then compare the shared executor's results,
 selected rows and exclusions with the references. The other eight cases define
-clarifications and refusals for future planner evaluation. No inference takes
-place. Passing these tests says
-nothing about model accuracy, latency or cost.
+clarifications and refusals with fixed reasons. Passing the reference tests
+establishes the expected results. Model accuracy comes from scoring actual decisions.
+
+## Collect new decisions
+
+Configure the OpenAI-compatible endpoint using `API_URL`, `MODEL` and, if
+required, `API_KEY` in the [local configuration](../../docs/guide.md#ask-a-question-with-ai).
+The CLI calls the provider directly. The browser's `TABLE_AI` switch has no
+effect here. Review the synthetic data and sharing rules before running it.
+
+```sh
+uv run --locked python -m mini_llm_analytics.general_eval --split dev
+```
+
+Copy the run directory printed on startup. When collection finishes, replace
+`RUN_DIRECTORY` below with that directory. The first command creates missing
+reports. The second verifies them. Neither overwrites an existing report.
+
+```sh
+uv run --locked python -m mini_llm_analytics.general_score RUN_DIRECTORY --write
+uv run --locked python -m mini_llm_analytics.general_score RUN_DIRECTORY
+```
+
+After freezing the configuration, collect the other split with
+`uv run --locked python -m mini_llm_analytics.general_eval --split check`.
+Score its own directory in the same way. The archived check results are now
+public. For further tuning, reserve fresh questions before the next experiment.
+
+Remote collection requires `--allow-remote` and may incur charges. Supply
+`--usd-per-million INPUT OUTPUT` only with verified rates for this model.
+Runs under `evals/runs/` are ignored by Git. Inspect decisions before sharing
+them because filter literals can repeat information in questions.
+
+## How scoring works
+
+- The collector logs validated decisions and usage. Replay binds each plan to its table again. It checks case order and fingerprints of fixtures, approved inputs and predictions against the saved report. Use the matching repository revision if the inputs have changed.
+- A calculation must match the operation, target, grouping and predicates. Reordering or repeating a predicate is harmless. Date and integer-year bounds use the same half-open representation. Other algebraic rewrites may still score differently.
+- The result must also match the status, exact value or full group mapping, unit, selected rows and exclusions. Scores expose plan, answer and row checks separately. A failed request scores zero and stays in the denominator.
+- A clarification or refusal needs both the expected decision and its [reason code](../../src/mini_llm_analytics/general_score.py). This measures the decision only. No human rating of explanatory prose is involved.
 
 ## Use the splits
 
@@ -47,8 +85,9 @@ in this split. Record all future live attempts and flag any reuse for tuning.
 
 ## What the planner may know
 
-[Profiles](profiles.json) describe the fixture owner's assumptions. A role is
-an expected interpretation after any needed confirmation. A raw upload starts
+[Profiles](profiles.json) describe the fixture owner's assumptions. Listed roles
+are confirmed except fields in `unconfirmed`, which retain their tentative status.
+A raw upload starts
 without a business definition. The same vehicle CSV has two profiles to test this.
 
 For a model request, allow the question, approved row definition and
