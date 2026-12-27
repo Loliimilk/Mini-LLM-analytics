@@ -1,0 +1,32 @@
+{
+  "receivables": {
+    "split": "dev",
+    "file": "receivables.csv",
+    "row": "One invoice per row. All amounts are in USD.",
+    "columns": {
+      "invoice_id": "identifier",
+      "client": "text",
+      "due_date": "date",
+      "status": "category",
+      "amount_usd": "number"
+    },
+    "units": {"amount_usd": "USD"},
+    "share": ["client", "due_date", "status", "amount_usd"]
+  },
+  "shipments": {
+    "split": "check",
+    "file": "shipments.csv",
+    "row": "One shipment per row. customer_id identifies the customer. Shipment weight is in kilograms. Blank fields are unrecorded.",
+    "columns": {
+      "shipment_id": "identifier",
+      "customer_id": "identifier",
+      "carrier": "text",
+      "depot": "text",
+      "shipped_on": "date",
+      "delivered_on": "date",
+      "weight_kg": "number"
+    },
+    "units": {"weight_kg": "kg"},
+    "share": ["shipment_id", "customer_id", "carrier", "depot", "shipped_on", "delivered_on", "weight_kg"]
+  }
+}

@@ -1,0 +1,13 @@
+shipment_id,customer_id,carrier,depot,shipped_on,delivered_on,weight_kg
+S01,001,Aurora,West,2026-02-27,2026-03-01,12
+S02,002,Kite,East,2026-02-28,2026-03-03,10
+S03,001,Aurora,West,2026-03-01,2026-03-02,10
+S04,003,Aurora,East,2026-03-01,2026-03-04,15
+S05,004,Kite,West,2026-03-10,2026-04-01,10.5
+S06,002,Aurora,East,2026-03-14,2026-03-15,9.5
+S07,001,Orca,West,2026-03-17,2026-03-19,12
+S08,,Kite,East,2026-03-20,,
+S09,004,Aurora,West,2026-03-31,2026-04-02,20
+S10,005,Orca,East,2026-04-01,2026-04-03,22
+S11,004,Kite,East,2026-04-03,,8
+S12,001,Orca,East,2026-04-08,,16.5
