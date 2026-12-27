@@ -1,0 +1,41 @@
+{
+  "started_utc": "2026-12-27T07:39:57.716619+00:00",
+  "split": "dev",
+  "questions": 4,
+  "model": "qwen3.5:4b",
+  "local_endpoint": true,
+  "temperature": 0,
+  "max_tokens": 768,
+  "max_retries": 1,
+  "reasoning_effort": "none",
+  "python": "3.12.16",
+  "usd_per_million_input_output": null,
+  "prompt_sha256": "d6fea64dd293acc98a4cd54280e7ccc82c057e368a58703a0f17835288dc5891",
+  "schema_sha256": "c7f184c3e7ecca49838fdf46f466326e3ef23a66f0009e7478337d3fcdd72bdb",
+  "source_sha256": {
+    "planner.py": "a4810fe7c2b65077f454d5f02b29d8e66cfc55aef7d46ab9b90e3ab453a7f78a",
+    "table_planner.py": "a673a0dba977d0af99eb0722b8a6b90ce7ff2311c3b1a1c86da8215fc7c2727c",
+    "general_eval.py": "0757d4a177a21aab237b6190a7bccb525b6058641278d3d41f79898f0a94814a",
+    "profiler.py": "c6a22c3bc09335438b1d42e3e061abe512ae65ae9c93500596983536373f5d5f",
+    "table_executor.py": "2c6382a9d00b1262d882b51a812d816ae97f059349eaa55d6c411177f5e52093",
+    "schemas.py": "fb740bf0d4f75c2aa93b37d24695addcdc32d606eb2e9495d73a316f6fcfaa55",
+    "followup_eval.py": "8cd78ed72462c3caa2e8846bb7ad06b082c6689aacaec1888c46f42b13613d76",
+    "intent_checks.py": "e248e551b44344f73809cd6f2735c8086d56ee06e3a39818d2ea5d4da8c51562",
+    "category_checks.py": "5fa8cd19295e255962e9744bfcb9e8acaaa12ed56eca0a5988406943fda84baf",
+    "general_score.py": "8d40933e520b1046f9703e098095538c7412dcfb004078c239d026e9478acf69",
+    "followup_score.py": "c8f47d14d72b78a4d7b928d381ed5e9b04d273a53a43473f41108ff72d7d4e2a"
+  },
+  "suite": "followup-threshold-v1",
+  "cases_sha256": "dd56f30472173f335683512461a5155cc4b846628af20f6efd7f33afe26fcac9",
+  "inputs_sha256": {
+    "long-gt": "e1a2cbb14cb276f44ea0222c2fbf82934443cfff0cfb0f534739661ff94638c2",
+    "long-gte": "f69907b3f292cef2341c9dc1f1d075b971699df47337fcbbbcd5d3e933803efc",
+    "small-lt": "8eaa52ef3846d1d5f695927f0ff3fc785647af0c457b866ff5704c72a68e76cb",
+    "small-lte": "2a087e83328a98582a1a14f5526487395bfbb7622590a78defcf98f510e49d3a"
+  },
+  "tables_sha256": {
+    "orders": "77c39d9cbd331674f18d2b2ff401ce2e73072a0539a64cc5fc2a32fd4c905d27",
+    "rentals": "7d5ddbe88ce74bb1e59cb186cf85f2d98f2cf4b3a765e6d087e6cf1f5fcba73f"
+  },
+  "prompt": "defined"
+}

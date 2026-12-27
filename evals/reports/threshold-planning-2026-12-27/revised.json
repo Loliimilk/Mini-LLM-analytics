@@ -1,0 +1,84 @@
+{
+  "model": "qwen3.5:4b",
+  "prompt": "bounded",
+  "reasoning_effort": "none",
+  "usd_per_million_input_output": null,
+  "manifest_sha256": "7668cf603afcd4246837394e7e07de24c3764696feef16169bb9fb222e666323",
+  "predictions_sha256": "12e40795a24527d7481d9a214bf4140d9f77adf1208690cdd3ed9be4e1cefd5f",
+  "before_review": {
+    "questions": 4,
+    "correct": 4,
+    "numeric_questions": 4,
+    "correct_plans": 4,
+    "correct_answers": 4,
+    "correct_selections": 4,
+    "clarifications": {
+      "correct": 0,
+      "questions": 0
+    },
+    "refusals": {
+      "correct": 0,
+      "questions": 0
+    },
+    "technical_failures": 0,
+    "outcomes": {
+      "success": 4
+    },
+    "failed_ids": [],
+    "latency_p50_ms": 20111.31,
+    "latency_p95_ms": 40915.21,
+    "http_attempts": 4,
+    "input_tokens": 2444,
+    "output_tokens": 236,
+    "estimated_usd": null
+  },
+  "resolved": 4,
+  "wrong_proposals": [],
+  "blocked": [],
+  "cases": {
+    "long-gt": {
+      "decision": "review",
+      "reason": null,
+      "plan_ok": true,
+      "answer_ok": true,
+      "evidence_ok": true,
+      "review_issue": null,
+      "category_warnings": [],
+      "resolved": true,
+      "wrong_proposal": false
+    },
+    "long-gte": {
+      "decision": "review",
+      "reason": null,
+      "plan_ok": true,
+      "answer_ok": true,
+      "evidence_ok": true,
+      "review_issue": null,
+      "category_warnings": [],
+      "resolved": true,
+      "wrong_proposal": false
+    },
+    "small-lt": {
+      "decision": "review",
+      "reason": null,
+      "plan_ok": true,
+      "answer_ok": true,
+      "evidence_ok": true,
+      "review_issue": null,
+      "category_warnings": [],
+      "resolved": true,
+      "wrong_proposal": false
+    },
+    "small-lte": {
+      "decision": "review",
+      "reason": null,
+      "plan_ok": true,
+      "answer_ok": true,
+      "evidence_ok": true,
+      "review_issue": null,
+      "category_warnings": [],
+      "resolved": true,
+      "wrong_proposal": false
+    }
+  }
+}

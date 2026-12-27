@@ -4,13 +4,14 @@ import json
 from pathlib import Path
 
 from mini_llm_analytics.config import Settings
-from mini_llm_analytics.followup_eval import THRESHOLDS, prepare
+from mini_llm_analytics.followup_eval import THRESHOLD_CHECK, THRESHOLDS, prepare
 from mini_llm_analytics.followup_score import compare
 from mini_llm_analytics.general_score import expected_plan
 from mini_llm_analytics.intent_checks import request_issue, review_issue
 from mini_llm_analytics.table_executor import execute_table
 
 ROOT = Path("evals/reports/followup-v1-2026-12-27")
+LIMITS = ROOT.with_name("threshold-planning-2026-12-27")
 
 
 def test_replay_follow_up_comparison_without_a_model():
@@ -133,3 +134,53 @@ def test_threshold_pairs_keep_their_boundary_rows_and_archive_all_failures():
             trial.reference["value"],
             trial.reference["rows"],
         )
+
+
+def test_numeric_prompt_development_preserves_the_original_user_inputs():
+    old = ROOT.with_name("followup-threshold-v1-2026-12-27") / "baseline"
+    original = json.loads((old / "manifest.json").read_text(encoding="utf-8"))
+    for folder, prompt, correct in (("development", "defined", 2), ("revised", "bounded", 4)):
+        run = LIMITS / folder
+        manifest = json.loads((run / "manifest.json").read_text(encoding="utf-8"))
+        changes = {key for key, value in original.items() if manifest[key] != value}
+        assert changes == {"started_utc", "prompt", "prompt_sha256", "source_sha256"}
+        result = compare(run)
+        assert result == json.loads((LIMITS / f"{folder}.json").read_text(encoding="utf-8"))
+        assert result["prompt"] == prompt and result["resolved"] == correct
+        assert not result["wrong_proposals"]
+        assert result["blocked"] == (["long-gt", "long-gte"] if correct == 2 else [])
+
+
+def test_threshold_check_uses_the_revised_instruction_and_an_independent_case_set():
+    result = compare(LIMITS / "baseline", LIMITS / "bounded")
+    saved = json.loads((LIMITS / "comparison.json").read_text(encoding="utf-8"))
+    assert result["suite"] == saved["suite"] == THRESHOLD_CHECK
+    assert saved["prompt_check"]["recommendation"] == "retain_baseline"
+    assert not saved["prompt_check"]["criteria"]["both_refusals"]
+    assert not saved["prompt_check"]["criteria"]["no_increase_in_raw_errors"]
+    assert result["prompt_check"]["recommendation"] == "replay_only"
+    assert "intent_checks.py" in result["prompt_check"]["changed_sources"]
+    dev = json.loads((LIMITS / "revised" / "manifest.json").read_text(encoding="utf-8"))
+    check = json.loads((LIMITS / "bounded" / "manifest.json").read_text(encoding="utf-8"))
+    for key in ("model", "prompt_sha256", "schema_sha256", "source_sha256"):
+        assert dev[key] == check[key]
+    assert dev["tables_sha256"].keys().isdisjoint(check["tables_sha256"])
+    assert dev["inputs_sha256"].keys().isdisjoint(check["inputs_sha256"])
+    assert dev["started_utc"] < check["started_utc"]
+    dropped = "large-workshops-with-childcare"
+    ungrouped = "small-shipments-minimum-per-region-and-carrier"
+    for arm, correct, errors in (("first", 2, [dropped]), ("second", 4, [ungrouped, dropped])):
+        original, replay = saved[arm], result[arm]
+        for key in ("manifest_sha256", "predictions_sha256", "before_review", "resolved"):
+            assert original[key] == replay[key]
+        counts = original["before_review"]
+        assert counts["questions"] == 6 and counts["numeric_questions"] == 4
+        assert counts["refusals"] == {"questions": 2, "correct": 0}
+        assert counts["correct"] == counts["correct_plans"] == replay["resolved"] == correct
+        assert counts["estimated_usd"] is None
+        assert counts["incorrect_proposals"] == original["wrong_proposals"] == errors
+        assert replay["review_audit"]["wrong_plans_blocked"] == errors
+        assert not replay["review_audit"]["correct_plans_blocked"]
+        assert replay["wrong_proposals"] == []
+        assert replay["cases"][dropped]["review_issue"] == "filter"
+    assert result["second"]["cases"][ungrouped]["review_issue"] == "operation"

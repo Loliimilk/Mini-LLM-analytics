@@ -45,3 +45,13 @@ The older [incomplete clarification](../followup-safety-v1/README.md)
 and [follow-up check](../followup-check-v1/README.md) scripts intentionally
 preserve unanswered size questions to reproduce the original model inputs.
 The live API and this suite require the definition first.
+
+## Testing alternative instructions
+
+The [next experiment](../followup-threshold-check-v1/README.md) keeps the
+same reviewed questions. The [first revision](defined.txt) treats a
+descriptive word as a numeric definition. The [second](bounded.txt) also
+specifies how many filters a single bound and a calendar year require.
+Use `--prompt defined` or `--prompt bounded` with this development suite.
+The [report](../reports/threshold-planning-2026-12-27/README.md) preserves
+both development runs separately from the comparison on new tables.

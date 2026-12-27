@@ -1,0 +1,91 @@
+{
+  "model": "qwen3.5:4b",
+  "prompt": "defined",
+  "reasoning_effort": "none",
+  "usd_per_million_input_output": null,
+  "manifest_sha256": "b702fcfbeb283328cb256085f08fc6994c3c166b7b6889b399af43d6baa7b62d",
+  "predictions_sha256": "b5bd21fc64b2e06720e784370a37609ec7ff0d2a94487a15091aae232f3d459d",
+  "before_review": {
+    "questions": 4,
+    "correct": 2,
+    "numeric_questions": 4,
+    "correct_plans": 2,
+    "correct_answers": 2,
+    "correct_selections": 2,
+    "clarifications": {
+      "correct": 0,
+      "questions": 0
+    },
+    "refusals": {
+      "correct": 0,
+      "questions": 0
+    },
+    "technical_failures": 0,
+    "outcomes": {
+      "no_matching_rows": 2,
+      "success": 2
+    },
+    "failed_ids": [
+      "long-gt",
+      "long-gte"
+    ],
+    "latency_p50_ms": 27177.335,
+    "latency_p95_ms": 139870.57,
+    "http_attempts": 5,
+    "input_tokens": 2796,
+    "output_tokens": 262,
+    "estimated_usd": null
+  },
+  "resolved": 2,
+  "wrong_proposals": [],
+  "blocked": [
+    "long-gt",
+    "long-gte"
+  ],
+  "cases": {
+    "long-gt": {
+      "decision": "review",
+      "reason": null,
+      "plan_ok": false,
+      "answer_ok": false,
+      "evidence_ok": false,
+      "review_issue": "filter",
+      "category_warnings": [],
+      "resolved": false,
+      "wrong_proposal": false
+    },
+    "long-gte": {
+      "decision": "review",
+      "reason": null,
+      "plan_ok": false,
+      "answer_ok": false,
+      "evidence_ok": false,
+      "review_issue": "filter",
+      "category_warnings": [],
+      "resolved": false,
+      "wrong_proposal": false
+    },
+    "small-lt": {
+      "decision": "review",
+      "reason": null,
+      "plan_ok": true,
+      "answer_ok": true,
+      "evidence_ok": true,
+      "review_issue": null,
+      "category_warnings": [],
+      "resolved": true,
+      "wrong_proposal": false
+    },
+    "small-lte": {
+      "decision": "review",
+      "reason": null,
+      "plan_ok": true,
+      "answer_ok": true,
+      "evidence_ok": true,
+      "review_issue": null,
+      "category_warnings": [],
+      "resolved": true,
+      "wrong_proposal": false
+    }
+  }
+}

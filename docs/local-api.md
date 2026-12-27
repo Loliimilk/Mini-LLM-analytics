@@ -236,6 +236,14 @@ An explicit grouping field still takes precedence.
 
 On follow-up proposals the `operation` check covers conversions, pairs
 of measures and explicit combinations of two shared grouping labels.
+For example, “per region and carrier” needs two grouping keys. The
+executor supports only one. A `filter` issue can also withhold a plan
+that drops a short service condition such as “offered free parking”.
+It looks for the words in a filtered alias or an exact text value.
+A synonym can trigger a needless clarification. The check cannot
+establish that a service was actually provided. See the [original
+failures and offline replay](../evals/reports/threshold-planning-2026-12-27/README.md).
+
 The `threshold` check asks for a definition of phrases such as "long
 rentals" or "major events". A `filter` issue can also flag a numeric
 limit absent from the approved question and row definition. For simple

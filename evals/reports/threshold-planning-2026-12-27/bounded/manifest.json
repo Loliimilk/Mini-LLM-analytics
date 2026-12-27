@@ -1,0 +1,44 @@
+{
+  "started_utc": "2026-12-27T07:49:24.786828+00:00",
+  "split": "check",
+  "questions": 6,
+  "model": "qwen3.5:4b",
+  "local_endpoint": true,
+  "temperature": 0,
+  "max_tokens": 768,
+  "max_retries": 1,
+  "reasoning_effort": "none",
+  "python": "3.12.16",
+  "usd_per_million_input_output": null,
+  "prompt_sha256": "14a4d344cccc7ee99dbae2d4a3a04e860afb097da5c5f87e357bfb84fb5d6070",
+  "schema_sha256": "c7f184c3e7ecca49838fdf46f466326e3ef23a66f0009e7478337d3fcdd72bdb",
+  "source_sha256": {
+    "planner.py": "a4810fe7c2b65077f454d5f02b29d8e66cfc55aef7d46ab9b90e3ab453a7f78a",
+    "table_planner.py": "a673a0dba977d0af99eb0722b8a6b90ce7ff2311c3b1a1c86da8215fc7c2727c",
+    "general_eval.py": "0757d4a177a21aab237b6190a7bccb525b6058641278d3d41f79898f0a94814a",
+    "profiler.py": "c6a22c3bc09335438b1d42e3e061abe512ae65ae9c93500596983536373f5d5f",
+    "table_executor.py": "2c6382a9d00b1262d882b51a812d816ae97f059349eaa55d6c411177f5e52093",
+    "schemas.py": "fb740bf0d4f75c2aa93b37d24695addcdc32d606eb2e9495d73a316f6fcfaa55",
+    "followup_eval.py": "6e3ddbb372359b38006163fe182a95b298aef739fdeac84c0f4855017fc59801",
+    "intent_checks.py": "e248e551b44344f73809cd6f2735c8086d56ee06e3a39818d2ea5d4da8c51562",
+    "category_checks.py": "5fa8cd19295e255962e9744bfcb9e8acaaa12ed56eca0a5988406943fda84baf",
+    "general_score.py": "8d40933e520b1046f9703e098095538c7412dcfb004078c239d026e9478acf69",
+    "followup_score.py": "b7e94a1f137f4648e07511506a98ec3539f06bba9c156b447d7f48805751ca1d"
+  },
+  "suite": "followup-threshold-check-v1",
+  "cases_sha256": "8f5bf9de1bf611b86f1820d0c9f90a0b40f264c05349283697ce78ee20bc73ea",
+  "inputs_sha256": {
+    "large-shipments-by-delivery-year": "b9131295217e53c8d168f73c985b74e9e2b368cfd08c7824c73a8a4330d3d8c0",
+    "small-shipments-total-per-carrier": "c7bb8a638f165af1e67fd6415351655dde7e7eace96a8efb2212ece868b6ec7a",
+    "small-shipments-minimum-per-region-and-carrier": "815a161ee01764e09b9f84237b30420bbef44655c91f83f246a394184ca9925c",
+    "short-workshops-average": "f7c2215971485483d69c314dbf037c70319d87841297f84fb836d0edde92ff6e",
+    "large-workshops-maximum-per-topic": "1e280ee02aeabcc6dad2f52f2caf71852f99905e47f45a929d5f689eefccf9d7",
+    "large-workshops-with-childcare": "5d58d8c79c1e1cd018092bcde3f519de55e07ecf1390421da2ea214a90bed509"
+  },
+  "tables_sha256": {
+    "shipments": "d508d711dbe769297ae36ccd5e8c04f6c76a9d6d4c3eaae588e2030a4bdc4414",
+    "workshops": "ca098a8747843a58e9713c6e941f4e09f72715634d9b79b2f8c3ced272316d3e"
+  },
+  "protocol_sha256": "39efe6b787c5626a29c653c29ea1a451908c22081a2a94c99fe1598324400310",
+  "prompt": "bounded"
+}

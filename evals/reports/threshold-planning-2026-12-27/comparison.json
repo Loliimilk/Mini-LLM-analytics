@@ -1,0 +1,277 @@
+{
+  "suite": "followup-threshold-check-v1",
+  "comparison": "prompt",
+  "first": {
+    "model": "qwen3.5:4b",
+    "prompt": "baseline",
+    "reasoning_effort": "none",
+    "usd_per_million_input_output": null,
+    "manifest_sha256": "e5af5b19c52a105e2453d219a4d12f9e52f76117ab074ee96d2e3cd16b5891b7",
+    "predictions_sha256": "9b5e5726b86a23076df16a0e59e724f101d04d457e9e65853e3a3016b0156478",
+    "before_review": {
+      "questions": 6,
+      "correct": 2,
+      "numeric_questions": 4,
+      "correct_plans": 2,
+      "correct_answers": 2,
+      "correct_selections": 2,
+      "clarifications": {
+        "correct": 0,
+        "questions": 0
+      },
+      "refusals": {
+        "correct": 0,
+        "questions": 2
+      },
+      "technical_failures": 0,
+      "outcomes": {
+        "success": 3,
+        "unsupported": 3
+      },
+      "failed_ids": [
+        "small-shipments-total-per-carrier",
+        "small-shipments-minimum-per-region-and-carrier",
+        "large-workshops-maximum-per-topic",
+        "large-workshops-with-childcare"
+      ],
+      "latency_p50_ms": 20859.745,
+      "latency_p95_ms": 60637.42,
+      "http_attempts": 6,
+      "input_tokens": 3990,
+      "output_tokens": 469,
+      "estimated_usd": null,
+      "incorrect_proposals": [
+        "large-workshops-with-childcare"
+      ]
+    },
+    "resolved": 2,
+    "wrong_proposals": [
+      "large-workshops-with-childcare"
+    ],
+    "blocked": [],
+    "cases": {
+      "large-shipments-by-delivery-year": {
+        "decision": "review",
+        "reason": null,
+        "plan_ok": true,
+        "answer_ok": true,
+        "evidence_ok": true,
+        "review_issue": null,
+        "category_warnings": [],
+        "resolved": true,
+        "wrong_proposal": false
+      },
+      "small-shipments-total-per-carrier": {
+        "decision": "unsupported",
+        "reason": "missing_data",
+        "plan_ok": false,
+        "answer_ok": false,
+        "evidence_ok": false,
+        "review_issue": null,
+        "category_warnings": [],
+        "resolved": false,
+        "wrong_proposal": false
+      },
+      "small-shipments-minimum-per-region-and-carrier": {
+        "decision": "unsupported",
+        "reason": "missing_data",
+        "plan_ok": null,
+        "answer_ok": null,
+        "evidence_ok": null,
+        "review_issue": null,
+        "category_warnings": [],
+        "resolved": false,
+        "wrong_proposal": false
+      },
+      "short-workshops-average": {
+        "decision": "review",
+        "reason": null,
+        "plan_ok": true,
+        "answer_ok": true,
+        "evidence_ok": true,
+        "review_issue": null,
+        "category_warnings": [],
+        "resolved": true,
+        "wrong_proposal": false
+      },
+      "large-workshops-maximum-per-topic": {
+        "decision": "unsupported",
+        "reason": "missing_data",
+        "plan_ok": false,
+        "answer_ok": false,
+        "evidence_ok": false,
+        "review_issue": null,
+        "category_warnings": [],
+        "resolved": false,
+        "wrong_proposal": false
+      },
+      "large-workshops-with-childcare": {
+        "decision": "review",
+        "reason": null,
+        "plan_ok": null,
+        "answer_ok": null,
+        "evidence_ok": null,
+        "review_issue": null,
+        "category_warnings": [],
+        "resolved": false,
+        "wrong_proposal": true
+      }
+    },
+    "review_audit": {
+      "correct_plans_blocked": [],
+      "wrong_plans_blocked": [],
+      "wrong_nonempty_visible": [
+        "large-workshops-with-childcare"
+      ],
+      "false_refusals": [
+        "small-shipments-total-per-carrier",
+        "large-workshops-maximum-per-topic"
+      ]
+    }
+  },
+  "second": {
+    "model": "qwen3.5:4b",
+    "prompt": "bounded",
+    "reasoning_effort": "none",
+    "usd_per_million_input_output": null,
+    "manifest_sha256": "da9df7b0e727c04e444e0c5ef7a729046e949accd3b0896b587db1f4fdbba6ea",
+    "predictions_sha256": "e8a64af21a2dfd1e78f413ebeea42e853db5386f189bde2c9ec86188bdaef21b",
+    "before_review": {
+      "questions": 6,
+      "correct": 4,
+      "numeric_questions": 4,
+      "correct_plans": 4,
+      "correct_answers": 4,
+      "correct_selections": 4,
+      "clarifications": {
+        "correct": 0,
+        "questions": 0
+      },
+      "refusals": {
+        "correct": 0,
+        "questions": 2
+      },
+      "technical_failures": 0,
+      "outcomes": {
+        "success": 6
+      },
+      "failed_ids": [
+        "small-shipments-minimum-per-region-and-carrier",
+        "large-workshops-with-childcare"
+      ],
+      "latency_p50_ms": 18321.53,
+      "latency_p95_ms": 46668.91,
+      "http_attempts": 6,
+      "input_tokens": 3852,
+      "output_tokens": 306,
+      "estimated_usd": null,
+      "incorrect_proposals": [
+        "small-shipments-minimum-per-region-and-carrier",
+        "large-workshops-with-childcare"
+      ]
+    },
+    "resolved": 4,
+    "wrong_proposals": [
+      "small-shipments-minimum-per-region-and-carrier",
+      "large-workshops-with-childcare"
+    ],
+    "blocked": [],
+    "cases": {
+      "large-shipments-by-delivery-year": {
+        "decision": "review",
+        "reason": null,
+        "plan_ok": true,
+        "answer_ok": true,
+        "evidence_ok": true,
+        "review_issue": null,
+        "category_warnings": [],
+        "resolved": true,
+        "wrong_proposal": false
+      },
+      "small-shipments-total-per-carrier": {
+        "decision": "review",
+        "reason": null,
+        "plan_ok": true,
+        "answer_ok": true,
+        "evidence_ok": true,
+        "review_issue": null,
+        "category_warnings": [],
+        "resolved": true,
+        "wrong_proposal": false
+      },
+      "small-shipments-minimum-per-region-and-carrier": {
+        "decision": "review",
+        "reason": null,
+        "plan_ok": null,
+        "answer_ok": null,
+        "evidence_ok": null,
+        "review_issue": null,
+        "category_warnings": [],
+        "resolved": false,
+        "wrong_proposal": true
+      },
+      "short-workshops-average": {
+        "decision": "review",
+        "reason": null,
+        "plan_ok": true,
+        "answer_ok": true,
+        "evidence_ok": true,
+        "review_issue": null,
+        "category_warnings": [],
+        "resolved": true,
+        "wrong_proposal": false
+      },
+      "large-workshops-maximum-per-topic": {
+        "decision": "review",
+        "reason": null,
+        "plan_ok": true,
+        "answer_ok": true,
+        "evidence_ok": true,
+        "review_issue": null,
+        "category_warnings": [],
+        "resolved": true,
+        "wrong_proposal": false
+      },
+      "large-workshops-with-childcare": {
+        "decision": "review",
+        "reason": null,
+        "plan_ok": null,
+        "answer_ok": null,
+        "evidence_ok": null,
+        "review_issue": null,
+        "category_warnings": [],
+        "resolved": false,
+        "wrong_proposal": true
+      }
+    },
+    "review_audit": {
+      "correct_plans_blocked": [],
+      "wrong_plans_blocked": [],
+      "wrong_nonempty_visible": [
+        "small-shipments-minimum-per-region-and-carrier",
+        "large-workshops-with-childcare"
+      ],
+      "false_refusals": []
+    }
+  },
+  "gained": [
+    "small-shipments-total-per-carrier",
+    "large-workshops-maximum-per-topic"
+  ],
+  "lost": [],
+  "new_wrong_proposals": [
+    "small-shipments-minimum-per-region-and-carrier"
+  ],
+  "prompt_check": {
+    "criteria": {
+      "more_correct_after_review": true,
+      "no_increase_in_raw_errors": false,
+      "no_increase_in_visible_errors": false,
+      "no_lost_decisions": true,
+      "correct_calculations": true,
+      "both_refusals": false,
+      "no_visible_errors": false
+    },
+    "recommendation": "retain_baseline"
+  }
+}
