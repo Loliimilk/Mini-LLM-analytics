@@ -2,7 +2,7 @@
 
 import pytest
 
-from mini_llm_analytics.category_checks import category_checks
+from mini_llm_analytics.category_checks import category_checks, text_checks, text_spelling
 from mini_llm_analytics.loader import read_table
 from mini_llm_analytics.profiler import Reading, profile_table
 from mini_llm_analytics.schemas import Condition, TablePlan
@@ -63,3 +63,48 @@ def test_filter_indices_refer_to_original_plan_and_only_categories_are_checked()
     with pytest.raises(StaleRevision):
         category_checks(changed, plan)
     assert not category_checks(changed, plan_for(changed, equals("unpaid")))
+
+
+@pytest.mark.parametrize(
+    "values,query,status,candidate",
+    [
+        (["Rye", "Rye"], "rye", "available", "Rye"),
+        (["Straße"], "STRASSE", "available", "Straße"),
+        (["Rye", "RYE"], "rye", "ambiguous", None),
+        (["Rye", "RYE"], "Rye", None, None),
+        (["Full"], "full light", "unmatched", None),
+        (["Rye "], "rye", "unmatched", None),
+        (["A\u202e"], "a\u202e", "unmatched", None),
+        (["SS" * 257], "ß" * 257, "unmatched", None),
+    ],
+)
+def test_text_checks_never_include_cell_values(values, query, status, candidate):
+    data = "crop\n" + "\n".join(values)
+    table = profile_table(read_table(data.encode(), "trays.csv")).with_reading("c1", Reading.TEXT)
+    plan = plan_for(table, equals(query))
+    expected = [{"index": 0, "status": status}] if status else []
+    assert [c.model_dump() for c in text_checks(table, plan)] == expected
+    assert text_spelling(table, "c1", query) == candidate
+    assert plan.filters[0].value == query
+
+
+def test_text_review_respects_readings_revisions_and_original_filter_positions():
+    data = b"client,client_id,status\nAcme,A01,Paid\nBeta,A02,Open"
+    table = profile_table(read_table(data, "example.csv"))
+    plan = plan_for(
+        table,
+        Condition(column="c1", operator="is_present"),
+        equals("a01", "c2"),
+        equals("paid", "c3"),
+        equals("acme"),
+    )
+    assert [c.model_dump() for c in text_checks(table, plan)] == [
+        {"index": 3, "status": "available"}
+    ]
+    assert [c.index for c in category_checks(table, plan)] == [2]
+    changed = table.with_reading("c1", Reading.IDENTIFIER)
+    with pytest.raises(StaleRevision):
+        text_checks(changed, plan)
+    assert text_checks(changed, plan_for(changed, equals("acme"))) == []
+    with pytest.raises(ValueError):
+        text_spelling(changed, "c1", "acme")
