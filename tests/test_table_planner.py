@@ -223,6 +223,49 @@ async def test_no_fallback_calculation(case, status, reason):
     proposal = (await client.post(PREFIX + "/plan", json=body)).json()
     assert proposal["status"] == status and proposal["plan"] is None
     assert proposal["reason"] == reason
+    assert proposal["category_checks"] == []
+
+
+async def test_category_suggestion_stays_local_until_user_edits_plan(case):
+    client, body, calls, replies = case
+    opened = await client.post(
+        PREFIX + "/tables?format=csv",
+        content=b"status,private_status\nFrozen,FROZEN\nFrozen,confidential\nOther,hidden",
+        headers={"Content-Type": "application/octet-stream"},
+    )
+    session = opened.json()
+    client.headers["Authorization"] = "Bearer " + session["token"]
+    body.update(
+        revision=session["profile"]["revision"],
+        question="How many rows have the frozen state?",
+        columns=[{"id": "c1", "label": "state"}],
+    )
+    condition = {"column": "c1", "operator": "eq", "value": "frozen"}
+    replies.append({**COUNT, "filters": [condition]})
+    response = await client.post(PREFIX + "/plan", json=body)
+    assert response.status_code == 200 and response.headers["cache-control"] == "no-store"
+    proposal = response.json()
+    assert proposal["category_checks"] == [
+        {"index": 0, "status": "suggestion", "candidate": "Frozen"}
+    ]
+    assert proposal["plan"]["filters"] == [condition]
+    for private in ("Other", "FROZEN", "confidential", "hidden"):
+        assert private not in response.text
+    (request,) = calls
+    payload = json.loads(request.content)
+    assert "category_checks" not in request.content.decode()
+    assert json.loads(payload["messages"][1]["content"]) == {
+        "question": body["question"],
+        "columns": [{"id": "c1", "label": "state", "type": "category", "confirmed": False}],
+    }
+
+    original = await client.post(PREFIX + "/query", json=proposal["plan"])
+    assert original.json()["status"] == "no_matching_rows"
+    accepted = {**condition, "value": proposal["category_checks"][0]["candidate"]}
+    edited = {**proposal["plan"], "filters": [accepted]}
+    result = await client.post(PREFIX + "/query", json=edited)
+    assert result.json()["value"] == 2
+    assert len(calls) == 1
 
 
 async def test_retry_timeout_and_provider_errors_are_redacted(case):

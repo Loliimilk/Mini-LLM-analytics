@@ -13,6 +13,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from mini_llm_analytics.category_checks import CategoryCheck, category_checks
 from mini_llm_analytics.config import Settings, load_settings
 from mini_llm_analytics.demo import EXAMPLES
 from mini_llm_analytics.loader import MAX_FILE_MIB, DataError, read_table
@@ -59,6 +60,10 @@ class OpenedTable(BaseModel):
     token: str = Field(repr=False)
     profile: Profile
     sales_examples: dict[str, PlannerDecision] | None = None
+
+
+class ReviewProposal(Proposal):
+    category_checks: list[CategoryCheck]
 
 
 class SalesProposal(BaseModel):
@@ -375,17 +380,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @router.post(
         "/plan",
-        response_model=Proposal,
+        response_model=ReviewProposal,
         responses={**table_errors, **{s: {"model": Problem} for s in (502, 503, 504)}},
     )
-    def plan_upload(token: Token, request: PlanRequest) -> Proposal | JSONResponse:
+    def plan_upload(token: Token, request: PlanRequest) -> ReviewProposal | JSONResponse:
         """Suggest one plan. The user must review it before calling /query."""
         table = current_table(token, request)
         if settings is None:
             return _problem(503, "planner_disabled", "AI is disabled. Use the manual controls.")
         proposal = propose(table, request, settings)
+        checks = category_checks(table, proposal.plan) if proposal.plan else []
         current_table(token, request)  # The table may have changed during the model call.
-        return proposal
+        return ReviewProposal(**proposal.model_dump(), category_checks=checks)
 
     @router.post(
         "/sales/plan",
