@@ -89,10 +89,12 @@ def test_xlsx_expansion_limit(monkeypatch):
         read_table(data.getvalue(), "large.xlsx")
 
 
-def _workbook(*rows, extra_sheet=False):
+def _workbook(*rows, extra_sheet=False, format_cell=None):
     book = Workbook()
     for row in rows:
         book.active.append(row)
+    if format_cell:
+        book.active[format_cell].number_format = "0.00"
     if extra_sheet:
         book.create_sheet()
     data = BytesIO()
@@ -116,6 +118,33 @@ def test_both_excel_formats_give_the_same_result():
 def test_excel_optional_trailing_cells_can_be_blank():
     data = _workbook(["item", "comment"], ["chair"])
     assert read_table(data, "table.xlsx").iloc[0].tolist() == ["chair", None]
+
+
+def test_spreadsheet_formatting_does_not_add_records_or_hide_real_overflow(monkeypatch):
+    rows = (["item", "amount"], ["A", 10], ["B", 20])
+    expected = read_table(_workbook(*rows), "orders.xlsx")
+    formatted = _workbook(*rows, format_cell="B10")
+    assert read_table(formatted, "orders.xlsx").equals(expected)
+    monkeypatch.setattr(loader, "MAX_ROWS", 2)
+    assert read_table(formatted, "orders.xlsx").equals(expected)
+    with pytest.raises(DataError, match="data rows"):
+        read_table(_workbook(rows[0], rows[1], [], rows[2]), "overflow.xlsx")
+    with pytest.raises(DataError, match="at least one data row"):
+        read_table(_workbook(rows[0], format_cell="B10"), "empty.xlsx")
+    monkeypatch.setattr(loader, "XLSX_MAX_ROW", 9)
+    with pytest.raises(DataError, match="Excel row limit"):
+        read_table(formatted, "overflow.xlsx")
+
+
+def test_only_empty_excel_tails_are_ignored():
+    rows = (["item", "amount"], ["A", 1], [], [None, 0], [False], ["  ", None])
+    table = read_table(_workbook(*rows, format_cell="C10"), "orders.xlsx")
+    assert table.values.tolist() == [["A", 1], [None, None], [None, 0], [False, None]]
+    with pytest.raises(DataError, match="Row 4: expected 2 fields, found 3"):
+        read_table(_workbook(*rows[:3], [None, None, 1]), "wide.xlsx")
+    with pytest.raises(DataError, match="Row 4 contains a formula"):
+        read_table(_workbook(*rows[:3], [None, "=1+2"]), "formula.xlsx")
+    assert read_table(b"item,amount\nA,1\n,", "data.csv").shape == (2, 2)
 
 
 def test_xlsx_with_stale_dimensions_does_not_lose_deals():

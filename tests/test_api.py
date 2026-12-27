@@ -130,6 +130,27 @@ async def test_excel_upload(client, extension):
     assert isinstance(value, str) and Decimal(value) == 145
 
 
+async def test_excel_tail_is_trimmed_without_renumbering_interior_gaps(client):
+    book = Workbook()
+    for row in (["order_id", "amount"], ["A", 10], [], ["B", 20]):
+        book.active.append(row)
+    book.active["B10"].number_format = "0.00"
+    buffer = BytesIO()
+    book.save(buffer)
+    book.close()
+    headers, profile = await open_table(client, buffer.getvalue(), "xlsx")
+    assert profile["total_rows"] == 3 and profile["columns"][1]["missing"] == 1
+    plan = {**count(profile), "operation": "sum", "column": "c2"}
+    answer = (await client.post(f"{PREFIX}/query", headers=headers, json=plan)).json()
+    assert (answer["value"], answer["matched_rows"], answer["contributing_rows"]) == ("30", 3, 2)
+    source = (await client.post(f"{PREFIX}/rows", headers=headers, json=plan)).json()
+    assert [(r["number"], r["contributes"]) for r in source["rows"]] == [
+        (1, True),
+        (2, False),
+        (3, True),
+    ]
+
+
 async def test_upload_boundaries_and_errors_do_not_echo_data(client):
     path = f"{PREFIX}/tables?format=csv"
     wrong_type = await client.post(path, json={"data": "private-marker"})

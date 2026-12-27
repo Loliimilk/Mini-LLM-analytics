@@ -10,6 +10,7 @@ from zipfile import ZipFile
 import pandas as pd
 import xlrd
 from openpyxl import load_workbook
+from openpyxl.xml.constants import MAX_ROW as XLSX_MAX_ROW
 
 MAX_FILE_MIB = 5
 MAX_ROWS = 10_000
@@ -19,6 +20,10 @@ MAX_XLSX_BYTES = 25 * 1024**2
 
 class DataError(ValueError):
     """A user-facing data issue. Never include file contents in the message."""
+
+
+def is_blank(value: object) -> bool:
+    return value is None or (isinstance(value, str) and not value.strip())
 
 
 def _delimiter(header: str) -> str:
@@ -75,11 +80,17 @@ def _table(rows: Iterable[Sequence[object]], *, excel: bool = False) -> pd.DataF
 
     values = []
     for number, row in enumerate(records, start=2):
+        # A formatted cell can extend a worksheet far past its last record.
+        # Restore skipped rows only if a later value makes them interior gaps.
+        if excel and all(is_blank(v) for v in row):
+            continue
         if number > MAX_ROWS + 1:
             raise DataError(f"Use at most {MAX_ROWS:,} data rows.")
-        # Spreadsheets omit empty cells at the end of a row. CSV fields are explicit.
-        if excel and len(row) < len(names):
-            row = list(row) + [None] * (len(names) - len(row))
+        if excel:
+            while len(values) < number - 2:
+                values.append([None] * len(names))
+            if len(row) < len(names):
+                row = list(row) + [None] * (len(names) - len(row))
         if len(row) != len(names):
             raise DataError(f"Row {number}: expected {len(names)} fields, found {len(row)}.")
         values.append(row)
@@ -92,6 +103,8 @@ def _xlsx_rows(sheet) -> Iterator[list[object]]:
     # Ignore stale worksheet dimensions that can silently truncate the data.
     sheet.reset_dimensions()
     for number, row in enumerate(sheet.iter_rows(), start=1):
+        if number > XLSX_MAX_ROW:
+            raise DataError("The worksheet exceeds the Excel row limit.")
         if any(cell.data_type in ("f", "e") for cell in row):
             raise DataError(f"Row {number} contains a formula or Excel error. Paste values only.")
         yield [cell.value for cell in row]

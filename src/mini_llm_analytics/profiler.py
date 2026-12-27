@@ -9,7 +9,7 @@ from uuid import uuid4
 
 import pandas as pd
 
-from mini_llm_analytics.loader import DataError
+from mini_llm_analytics.loader import DataError, is_blank
 
 
 class Reading(StrEnum):
@@ -103,13 +103,12 @@ _NUMBER = re.compile(r"[+-]?(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)(?:\.[0-9]+)?")
 _DATE_FORMATS = {Reading.DMY: "%d/%m/%Y", Reading.MDY: "%m/%d/%Y"}
 
 
-def _missing(value: object) -> bool:
-    return value is None or (isinstance(value, str) and not value.strip())
-
-
 def _convert(value: object, reading: Reading):
-    if _missing(value):
+    if is_blank(value):
         return None
+    # Excel may store the same numeric ID as 120 or 120.0. Preserve literal text codes.
+    if reading == Reading.IDENTIFIER and isinstance(value, float) and value.is_integer():
+        return str(int(value))
     if reading in (Reading.TEXT, Reading.IDENTIFIER, Reading.CATEGORY):
         return str(value)
     text = str(value).strip()
@@ -147,7 +146,7 @@ def _convert(value: object, reading: Reading):
 
 
 def _suggest(name: str, cells: list) -> Reading:
-    present = [v for v in cells if not _missing(v)]
+    present = [v for v in cells if not is_blank(v)]
     if not present:
         return Reading.TEXT
     words = set(re.findall(r"[^\W_]+", name.casefold()))
