@@ -3,11 +3,12 @@
 import argparse
 import json
 import math
+from datetime import datetime
 from pathlib import Path
 
 from mini_llm_analytics.category_checks import category_checks
 from mini_llm_analytics.config import Settings
-from mini_llm_analytics.followup_eval import PROMPTS, SAFETY, prepare
+from mini_llm_analytics.followup_eval import CHECK, PROMPTS, SAFETY, prepare
 from mini_llm_analytics.general_eval import digest
 from mini_llm_analytics.general_score import score_predictions, summarize
 from mini_llm_analytics.intent_checks import review_issue
@@ -28,9 +29,10 @@ def _replay(folder: Path) -> tuple[dict, dict]:
         or any(type(r) not in (int, float) or not math.isfinite(r) or r < 0 for r in rates)
     ):
         raise ValueError("Invalid token rates")
-    trials, fingerprints = prepare(Settings("http://127.0.0.1", "offline", ""), manifest["suite"])
+    suite = manifest["suite"]
+    trials, fingerprints = prepare(Settings("http://127.0.0.1", "offline", ""), suite)
     fingerprints.update(
-        split="dev",
+        split="check" if suite == CHECK else "dev",
         prompt_sha256=digest(PROMPTS[prompt].read_text(encoding="utf-8").rstrip("\n")),
         schema_sha256=digest(json.dumps(Decision.model_json_schema(), sort_keys=True)),
         temperature=0,
@@ -73,10 +75,27 @@ def _replay(folder: Path) -> tuple[dict, dict]:
         "blocked": [k for k, v in cases.items() if v["review_issue"]],
         "cases": cases,
     }
-    if manifest["suite"] == SAFETY:
+    if suite in (SAFETY, CHECK):
         result["before_review"]["incorrect_proposals"] = [
             p.id for p, row in pairs if p.status == "review" and not row["correct"]
         ]
+    if suite == CHECK:
+        result["review_audit"] = {
+            "correct_plans_blocked": [
+                p.id for p, row in pairs if row["correct"] and cases[p.id]["review_issue"]
+            ],
+            "wrong_plans_blocked": [
+                p.id for p, row in pairs if not row["correct"] and cases[p.id]["review_issue"]
+            ],
+            "wrong_nonempty_visible": [
+                p.id
+                for p, row in pairs
+                if cases[p.id]["wrong_proposal"] and row["outcome"] == "success"
+            ],
+            "false_refusals": [
+                p.id for p, row in pairs if p.status == "unsupported" and row["plan_ok"] is not None
+            ],
+        }
     return manifest, result
 
 
@@ -106,13 +125,59 @@ def compare(first: Path, second: Path | None = None) -> dict:
             changes["gained" if b["resolved"] else "lost"].append(key)
         if b["wrong_proposal"] and not a["wrong_proposal"]:
             changes["new_wrong_proposals"].append(key)
-    return {
+    report = {
         "suite": left["suite"],
         "comparison": axis if left[axis] != right[axis] else "repeat",
         "first": before,
         "second": after,
         **changes,
     }
+    if (
+        left["suite"] == CHECK
+        and axis == "prompt"
+        and left["prompt"] == "baseline"
+        and right["prompt"] == "clarified"
+    ):
+        start = datetime.fromisoformat(left["started_utc"])
+        end = datetime.fromisoformat(right["started_utc"])
+        if not start.tzinfo or not end.tzinfo or start >= end:
+            raise ValueError("Collect the baseline before the clarified prompt")
+        if not left.get("python") or left["python"] != right.get("python"):
+            raise ValueError("Compare runs collected with the same Python version")
+        # A replay with revised rules cannot decide the outcome of the frozen experiment.
+        changed = [
+            name
+            for name in (
+                "intent_checks.py",
+                "category_checks.py",
+                "general_score.py",
+                "followup_score.py",
+                "table_executor.py",
+                "schemas.py",
+                "profiler.py",
+            )
+            if left["source_sha256"].get(name)
+            != digest(Path(__file__).with_name(name).read_text(encoding="utf-8"))
+        ]
+        if changed:
+            report["prompt_check"] = {
+                "recommendation": "replay_only",
+                "changed_sources": changed,
+            }
+            return report
+        conditions = {
+            "more_correct_after_review": after["resolved"] > before["resolved"],
+            "no_increase_in_raw_errors": len(after["before_review"]["incorrect_proposals"])
+            <= len(before["before_review"]["incorrect_proposals"]),
+            "no_increase_in_visible_errors": len(after["wrong_proposals"])
+            <= len(before["wrong_proposals"]),
+            "no_lost_decisions": not changes["lost"],
+        }
+        report["prompt_check"] = {
+            "criteria": conditions,
+            "recommendation": "validate_further" if all(conditions.values()) else "retain_baseline",
+        }
+    return report
 
 
 def main() -> None:
