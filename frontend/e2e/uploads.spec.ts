@@ -964,6 +964,103 @@ test("a second choice keeps the date, respects aliases and needs fresh approval"
   await expect(source(page).getByRole("row")).toHaveCount(2);
 });
 
+test("review a limit with the approved alias, preserve the date and check the boundary rows", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  const { requests } = await mockClarifications(
+    page,
+    ["date_field", "threshold", "threshold"],
+    {
+      operation: "count_rows",
+      filters: [
+        { column: "c1", operator: "gte", value: "2025-01-01" },
+        { column: "c1", operator: "lt", value: "2026-01-01" },
+        { column: "c3", operator: "gte", value: "2.00" },
+      ],
+    },
+  );
+  await activate(
+    page,
+    "start_date,due_date,used_days,private\n2025-01-02,2025-01-04,2,x\n2025-01-03,2025-01-05,3,y\n2025-01-04,2025-01-05,1,z\n2024-12-29,2025-01-02,4,x",
+    "rentals.csv",
+  );
+  const dialog = page.getByRole("dialog");
+  const send = button(page, "Send to model");
+  const review = button(page, "Review clarification");
+  const field = dialog.getByLabel("Shared field");
+  const comparison = dialog.getByLabel("Comparison");
+  const limit = dialog.getByLabel("Limit", { exact: true });
+  await page
+    .getByRole("searchbox")
+    .fill("How many long rentals did we have in 2025?");
+  await button(page, "Ask").click();
+  for (const column of ["start_date", "due_date", "used_days"])
+    await dialog.getByLabel("Share " + column).check();
+  await dialog.getByLabel("Label for used_days").fill("duration");
+  await send.click();
+  await field.selectOption("c1");
+  await review.click();
+  await send.click();
+  await expect(field.locator("option")).toHaveText([
+    "Choose a field",
+    "duration",
+  ]);
+  await field.selectOption("c3");
+  await limit.fill("2.00");
+  await expect(review).toBeDisabled();
+  await comparison.selectOption("gt");
+  await limit.fill("2,00");
+  await expect(review).toBeDisabled();
+  await expect(dialog).toContainText("Use a decimal point");
+  await limit.fill("2.00");
+  await expect(dialog).toContainText("2.00 are excluded");
+  expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+    true,
+  );
+  await review.click();
+  await expect(dialog).toContainText(
+    "Only include rows where duration is more than 2.00.",
+  );
+  expect(requests).toHaveLength(2);
+  await dialog.getByLabel("Share used_days").uncheck();
+  await expect(send).toBeDisabled();
+  await expect(dialog).not.toContainText("2.00");
+  await dialog.getByLabel("Share used_days").check();
+  await dialog.getByLabel("Label for used_days").fill("days");
+  await expect(dialog).toContainText(
+    "Only include rows where days is more than 2.00.",
+  );
+  await send.click();
+  await expect(dialog).toContainText("The proposed limit did not match");
+  await expect(limit).toHaveValue("2.00");
+  await expect(review).toBeDisabled();
+  await comparison.selectOption("gte");
+  await expect(dialog).toContainText("2.00 are included");
+  await review.click();
+  await expect(dialog).toContainText(
+    "Only include rows where days is at least 2.00.",
+  );
+  await expect(button(page, "Remove limit")).toBeVisible();
+  expect(requests).toHaveLength(3);
+  await send.click();
+  await expect(dialog).toHaveAccessibleName("Review calculation");
+  expect(requests[3]?.focus).toEqual([
+    { kind: "date_field", column: "c1" },
+    { kind: "threshold", column: "c3", operator: "gte", value: "2.00" },
+  ]);
+  expect(JSON.stringify(requests)).not.toMatch(/used_days|private/);
+  await dialog.getByRole("checkbox").check();
+  await button(page, "Run calculation").click();
+  await expect(result(page).locator("strong")).toHaveText("2");
+  await expect(
+    source(page).getByRole("cell", { name: "2025-01-02", exact: true }),
+  ).toHaveCount(1);
+  await expect(
+    source(page).getByRole("cell", { name: "2025-01-03", exact: true }),
+  ).toHaveCount(1);
+});
+
 test("clarifications are explicit, removable and never run an unsupported plan", async ({
   page,
 }) => {
@@ -1038,8 +1135,14 @@ test("clarifications are explicit, removable and never run an unsupported plan",
   await expect(select).toHaveCount(0);
   await button(page, "Review fields").click();
   await send.click();
-  await expect(dialog).toContainText("What qualifies as large or long?");
-  await expect(select).toHaveCount(0);
+  await expect(dialog).toContainText(
+    "The proposed limit did not match your rule.",
+  );
+  await expect(select.locator("option")).toHaveText([
+    "Choose a field",
+    "amount",
+  ]);
+  await expect(review).toBeDisabled();
   await button(page, "Review fields").click();
   await send.click();
   await expect(dialog).toContainText("Filtering group totals is unavailable.");

@@ -143,6 +143,28 @@ The read timeout per attempt is 90 seconds locally and 30 seconds remotely.
 Failed or malformed responses leave the previous calculation in place.
 A valid plan can still use the wrong filter, so inspect it before relying on its answer.
 
+### Defining a limit
+
+On the [rental log](../evals/followup-v1/rentals.csv), ask **How many
+long rentals did we have in 2025?** Select the date and numeric fields.
+Use `start_date` for the year. When asked which rows qualify, choose
+`used_days`, **more than** and **1**. The rule applies to this question.
+Review the added sentence before choosing **Send to model**. It includes
+the number. For a private rule, close the dialog and use **Filters**.
+
+Check that the proposed calculation counts rows with the correct dates
+and comparison. If the model declines, you can reproduce the answer
+locally. Choose **Count rows**, set `start_date` from 2025-01-01 through
+2025-12-31 inclusive and compare these two definitions.
+
+| Definition | Rows after the header | Count |
+| --- | --- | ---: |
+| More than 1 day | 2, 4 | 2 |
+| At least 1 day | 2, 3, 4, 6 | 4 |
+
+These are reference answers for the sample. The [model experiment](../evals/reports/followup-threshold-v1-2026-12-27/README.md)
+records what the planner actually returned.
+
 ## Try your own data
 
 Upload the [vehicle log](../evals/general/vehicles.csv) with **Use sales profile** turned off. The table overview shows four rows and four columns.

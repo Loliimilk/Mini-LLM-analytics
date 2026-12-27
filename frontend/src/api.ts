@@ -277,9 +277,16 @@ export type ReviewIssue =
   | "group_threshold"
   | "filter"
   | "identifier";
+export type LimitOperator = "gt" | "gte" | "lt" | "lte";
 export type QuestionFocus =
   | { kind: "rows" }
   | { kind: "measure" | "identifier" | "date_field"; column: string }
+  | {
+      kind: "threshold";
+      column: string;
+      operator: LimitOperator;
+      value: string;
+    }
   | { kind: "cutoff" | "status"; column: string; value: string };
 export type CategoryCheck = { index: number } & (
   | { status: "suggestion"; candidate: string }

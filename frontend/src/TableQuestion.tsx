@@ -40,6 +40,7 @@ const choiceLabels = {
   date_field: "date field",
   cutoff: "cutoff",
   status: "status",
+  threshold: "limit",
 };
 
 type Draft = {
@@ -373,6 +374,8 @@ function Review({
               {proposal.attempts === 0
                 ? "Checked locally. Nothing was sent to the model."
                 : "A local check stopped the model’s proposal before calculation."}
+              {proposal.review_issue === "threshold" &&
+                " Review the limit before sharing it. To keep it private, use Filters locally."}
             </p>
           )}
           {proposal.attempts > 0 && (

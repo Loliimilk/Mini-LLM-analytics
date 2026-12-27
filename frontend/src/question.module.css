@@ -99,6 +99,18 @@
 .clarify .edits {
   margin-bottom: 0;
 }
+.limit {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 10px;
+}
+.limit + .hint {
+  margin-top: -6px;
+  overflow-wrap: anywhere;
+}
+.limit input[aria-invalid="true"] {
+  border-color: currentColor;
+}
 .hint summary {
   color: var(--accent);
 }

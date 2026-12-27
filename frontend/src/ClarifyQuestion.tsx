@@ -1,5 +1,11 @@
 import { useState } from "react";
-import type { Proposal, QuestionFocus, ReviewedInput } from "./api";
+import type {
+  LimitOperator,
+  Proposal,
+  QuestionFocus,
+  ReviewedInput,
+} from "./api";
+import { comparisons, isDecimal } from "./analysis";
 import { explanations } from "./PlanReview";
 import q from "./question.module.css";
 import s from "./workspace.module.css";
@@ -13,7 +19,27 @@ const groups = {
   date_field: "period",
   cutoff: "period",
   status: "status",
+  threshold: "threshold",
 };
+
+const limits: Record<LimitOperator, string> = {
+  gt: "more than",
+  gte: "at least",
+  lt: "less than",
+  lte: "at most",
+};
+
+function limitHint(operator: LimitOperator | "", value: string) {
+  if (value && !isDecimal(value.trim()))
+    return "Use a decimal point and no thousands separators.";
+  if (!operator || !value) return "Choose whether the limit itself counts.";
+  const included = operator === "gte" || operator === "lte";
+  return (
+    "Values equal to " +
+    value.trim() +
+    (included ? " are included." : " are excluded.")
+  );
+}
 
 export function withClarification(
   choices: QuestionFocus[],
@@ -37,6 +63,16 @@ export function clarification(focus: QuestionFocus, columns: Fields) {
       return "Count distinct values of " + label + ".";
     case "date_field":
       return "Use " + label + " for the time period.";
+    case "threshold":
+      return (
+        "Only include rows where " +
+        label +
+        " is " +
+        limits[focus.operator] +
+        " " +
+        focus.value +
+        "."
+      );
     case "status":
       return (
         "Only include rows where " +
@@ -103,11 +139,18 @@ function promptFor(
         message:
           "The proposed filters do not match the question. Edit the question to specify the fields, exact values and boundaries.",
       };
-    case "threshold":
+    case "threshold": {
+      const fields = columns.filter((c) => c.type === "number");
       return {
-        message:
-          "What qualifies as large or long? Edit the question to give a field, a comparison and a limit, such as more than 7 days.",
+        kind: issue,
+        fields,
+        message: !fields.length
+          ? "No numeric field is shared. Use Review fields to select one or edit the question."
+          : proposal.attempts
+            ? "The proposed limit did not match your rule. Use Review fields to retry or change the rule below."
+            : "Which rows qualify? Set a limit for each row.",
       };
+    }
     case "grouping":
       return {
         message:
@@ -170,21 +213,35 @@ export function ClarifyQuestion({
   review: (focus: QuestionFocus) => void;
 }) {
   const { kind, message, fields } = promptFor(proposal, columns);
-  const [field, setField] = useState("");
-  const [value, setValue] = useState("");
+  const previous = kind && choices.find((c) => groups[c.kind] === groups[kind]);
+  const limit = previous?.kind === "threshold" ? previous : undefined;
+  const [field, setField] = useState(limit?.column ?? "");
+  const [value, setValue] = useState(limit?.value ?? "");
+  const [operator, setOperator] = useState<LimitOperator | "">(
+    limit?.operator ?? "",
+  );
   const selected = fields?.find((c) => c.id === field);
   const literal = kind === "cutoff" || kind === "status";
-  const previous = kind && choices.find((c) => groups[c.kind] === groups[kind]);
+  const numeric = kind === "threshold";
+  const validLimit = isDecimal(value.trim());
   const unchanged =
     previous &&
     previous.kind !== "rows" &&
     previous.kind === kind &&
     previous.column === field &&
+    (previous.kind !== "threshold" || previous.operator === operator) &&
     (!("value" in previous) || previous.value === value.trim());
-  const canChoose = selected && (!literal || value.trim()) && !unchanged;
+  const canChoose =
+    selected &&
+    (!literal || value.trim()) &&
+    (!numeric || (operator && validLimit)) &&
+    !unchanged;
   function choose() {
-    if (!selected || !kind) return;
-    if (kind === "cutoff" || kind === "status") {
+    if (!canChoose || !selected || !kind) return;
+    if (kind === "threshold") {
+      if (operator)
+        review({ kind, column: selected.id, operator, value: value.trim() });
+    } else if (kind === "cutoff" || kind === "status") {
       if (value.trim())
         review({ kind, column: selected.id, value: value.trim() });
     } else {
@@ -194,7 +251,7 @@ export function ClarifyQuestion({
   return (
     <>
       <p role="status">{message}</p>
-      {previous && (
+      {previous && !numeric && (
         <p className={q.hint}>
           Your question already includes “{clarification(previous, columns)}”
           Choose a replacement or edit the question.
@@ -219,6 +276,44 @@ export function ClarifyQuestion({
               ))}
             </select>
           </label>
+          {numeric && (
+            <>
+              <div className={q.limit}>
+                <label>
+                  Comparison
+                  <select
+                    value={operator}
+                    onChange={(e) =>
+                      setOperator(e.target.value as LimitOperator | "")
+                    }
+                  >
+                    <option value="">Choose a rule</option>
+                    {(Object.keys(limits) as LimitOperator[]).map((op) => (
+                      <option key={op} value={op}>
+                        {comparisons[op]} {limits[op]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Limit
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    autoComplete="off"
+                    maxLength={500}
+                    value={value}
+                    aria-invalid={!!value && !validLimit}
+                    aria-describedby="limit-help"
+                    onChange={(e) => setValue(e.target.value)}
+                  />
+                </label>
+              </div>
+              <div id="limit-help" className={q.hint} aria-live="polite">
+                {limitHint(operator, value)}
+              </div>
+            </>
+          )}
           {literal && (
             <label>
               {kind === "cutoff" ? "Before (exclusive)" : "Exact value"}
@@ -252,7 +347,7 @@ export function ClarifyQuestion({
           </div>
         </div>
       )}
-      {kind && (
+      {kind && !numeric && (
         <p className={q.hint}>
           {withheld &&
             "If a field is private, use Review fields to share it explicitly or keep it local. "}

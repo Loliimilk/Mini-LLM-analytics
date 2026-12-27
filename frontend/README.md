@@ -142,8 +142,15 @@ choose **Send to model**.
 For example, **What is the total in 2024?** can require two choices.
 Choose the date field first. If the app also asks for a measure, choose
 the amount column. Review both sentences together. Changing the measure
-keeps the date. Choosing a different calculation, time condition or status
+keeps the date. Choosing a different calculation, time condition, status or limit
 replaces the previous choice for that part of the question.
+
+For questions about “long rentals” or “small orders”, define the term
+for this question. Choose a shared numeric field, a comparison and a limit.
+The form shows whether an exact match counts. **Review clarification**
+lets you inspect the sentence before you send it. Use **Remove limit**
+to drop just that choice when several are active. If the limit is private,
+use **Filters** locally instead. See the [worked example](../docs/guide.md#defining-a-limit).
 
 Use **Remove clarification** for one choice, or the individual removal
 buttons for multiple choices. Renaming a shared field updates the question

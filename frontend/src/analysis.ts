@@ -76,6 +76,10 @@ export function titleFor(profile: Profile, plan: Plan) {
     measure + (plan.group_by ? " by " + groupName(profile, plan.group_by) : "")
   );
 }
+export function isDecimal(value: string) {
+  return /^-?\d+(\.\d+)?$/.test(value);
+}
+
 export function conditionFor(
   c: Column,
   op: Operator,
@@ -96,7 +100,7 @@ export function conditionFor(
       throw new Error("Enter a four-digit year.");
     return { ...base, value: Number(input) };
   }
-  if (c.kind === "number" && !/^-?\d+(\.\d+)?$/.test(input))
+  if (c.kind === "number" && !isDecimal(input))
     throw new Error("Use a decimal point and no thousands separators.");
   // Preserve exact decimal strings, ISO dates and identifiers such as 001.
   return { ...base, value: input };
