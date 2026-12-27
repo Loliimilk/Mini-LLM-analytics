@@ -62,6 +62,16 @@ case-sensitive. Use the missing or present checks for blanks. Numeric
 columns also support sums, minimums and maximums. If the engine detects
 mixed units, filter to a single unit before calculating.
 
+Filter labels quote exact text, categories and identifiers. For example,
+`status is "missing"` matches the word in the file. `status is missing`
+selects blank cells. In grouped results, blanks appear as **Missing value**.
+The same words in a source cell appear in quotes.
+
+The display uses `␠` for leading, trailing or repeated spaces. `"Paid␠"`
+has one trailing space and matches different rows from `"Paid"`. Enter the
+actual space in **Filters**. Group selection and **History** keep the exact
+source value, including spaces. A literal `␠` in the file appears as `\u2420`.
+
 The chart selector shows compatible views. A donut compares a small number
 of nonnegative parts of a total, such as row counts. Bars compare values
 including averages. Negative values and all-zero series use a table.
@@ -252,6 +262,9 @@ Open [the workspace](http://127.0.0.1:5173). Vite proxies requests under
 API credentials out of client code and Vite environment variables.
 
 ## Check the build
+
+The [Git attributes](.gitattributes) keep Prettier inputs on LF even
+when a Windows checkout uses `core.autocrlf=true`.
 
 Run these commands in `frontend/`.
 

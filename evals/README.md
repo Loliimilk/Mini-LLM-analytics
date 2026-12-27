@@ -33,7 +33,23 @@ The planner never sees the rows, so this does not test schema discovery.
 
 ## Verify the archived results offline
 
-After installation, run `uv run --locked pytest tests/test_evaluation.py -k replay`.
+From the repository root, run `uv run --locked pytest -m replay` to check
+the published sales, general table and follow-up archives together.
+The older `-k replay` shortcut also selects the marker and includes tests
+whose names contain “replay”.
+
+The [inventory test](../tests/test_replay_inventory.py) compares the logs
+declared by the selected tests with the original JSONL files under
+[`reports/`](reports/). It excludes derived `scores.jsonl` files.
+When publishing a run, list its original logs in `@pytest.mark.replay(...)`
+on the test that reads them. Use paths relative to the repository root.
+Keep local experiments under `evals/runs/`.
+
+The tests distinguish historical results from the effect of applying
+later review rules to saved proposals. Blocking an earlier mistake during
+replay does not improve the recorded model score.
+
+For just the sales runs, use `uv run --locked pytest tests/test_evaluation.py -k replay`.
 The tests check the saved prompt, question set and sales file against each
 manifest. For each executable plan they compare a fresh local calculation with
 the recorded result, including row counts and empty selections. They also

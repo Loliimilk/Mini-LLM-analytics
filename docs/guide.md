@@ -354,8 +354,9 @@ uv run --locked python -m mini_llm_analytics.evaluation --split extension
 ```
 
 See the [evaluation guide](../evals/README.md) for scoring rules, cost estimation
-and the explicit opt-in for paid endpoints. To audit the saved results without
-a model, run `uv run --locked pytest tests/test_evaluation.py -k replay`.
+and the explicit opt-in for paid endpoints. To check all published archives
+without calling a model, run `uv run --locked pytest -m replay`. For sales
+alone, use `uv run --locked pytest tests/test_evaluation.py -k replay`.
 
 ## Architecture and limits
 
