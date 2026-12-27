@@ -8,7 +8,15 @@ from pathlib import Path
 
 from mini_llm_analytics.category_checks import category_checks
 from mini_llm_analytics.config import Settings
-from mini_llm_analytics.followup_eval import CHECK, PROMPTS, SAFETY, prepare
+from mini_llm_analytics.followup_eval import (
+    CHECK,
+    CHECK_SUITES,
+    PROMPTS,
+    SAFETY,
+    THRESHOLD_CHECK,
+    prepare,
+    prompt_text,
+)
 from mini_llm_analytics.general_eval import digest
 from mini_llm_analytics.general_score import score_predictions, summarize
 from mini_llm_analytics.intent_checks import review_issue
@@ -32,8 +40,8 @@ def _replay(folder: Path) -> tuple[dict, dict]:
     suite = manifest["suite"]
     trials, fingerprints = prepare(Settings("http://127.0.0.1", "offline", ""), suite)
     fingerprints.update(
-        split="check" if suite == CHECK else "dev",
-        prompt_sha256=digest(PROMPTS[prompt].read_text(encoding="utf-8").rstrip("\n")),
+        split="check" if suite in CHECK_SUITES else "dev",
+        prompt_sha256=digest(prompt_text(suite, prompt)),
         schema_sha256=digest(json.dumps(Decision.model_json_schema(), sort_keys=True)),
         temperature=0,
         max_tokens=768,
@@ -75,11 +83,11 @@ def _replay(folder: Path) -> tuple[dict, dict]:
         "blocked": [k for k, v in cases.items() if v["review_issue"]],
         "cases": cases,
     }
-    if suite in (SAFETY, CHECK):
+    if suite == SAFETY or suite in CHECK_SUITES:
         result["before_review"]["incorrect_proposals"] = [
             p.id for p, row in pairs if p.status == "review" and not row["correct"]
         ]
-    if suite == CHECK:
+    if suite in CHECK_SUITES:
         result["review_audit"] = {
             "correct_plans_blocked": [
                 p.id for p, row in pairs if row["correct"] and cases[p.id]["review_issue"]
@@ -132,16 +140,12 @@ def compare(first: Path, second: Path | None = None) -> dict:
         "second": after,
         **changes,
     }
-    if (
-        left["suite"] == CHECK
-        and axis == "prompt"
-        and left["prompt"] == "baseline"
-        and right["prompt"] == "clarified"
-    ):
+    candidate = {CHECK: "clarified", THRESHOLD_CHECK: "bounded"}.get(left["suite"])
+    if axis == "prompt" and left["prompt"] == "baseline" and right["prompt"] == candidate:
         start = datetime.fromisoformat(left["started_utc"])
         end = datetime.fromisoformat(right["started_utc"])
         if not start.tzinfo or not end.tzinfo or start >= end:
-            raise ValueError("Collect the baseline before the clarified prompt")
+            raise ValueError("Collect the baseline before the candidate prompt")
         if not left.get("python") or left["python"] != right.get("python"):
             raise ValueError("Compare runs collected with the same Python version")
         # A replay with revised rules cannot decide the outcome of the frozen experiment.
@@ -173,6 +177,13 @@ def compare(first: Path, second: Path | None = None) -> dict:
             <= len(before["wrong_proposals"]),
             "no_lost_decisions": not changes["lost"],
         }
+        if left["suite"] == THRESHOLD_CHECK:
+            numeric = [c for c in after["cases"].values() if c["plan_ok"] is not None]
+            conditions.update(
+                correct_calculations=len(numeric) == 4 and sum(c["resolved"] for c in numeric) >= 3,
+                both_refusals=after["before_review"]["refusals"] == {"questions": 2, "correct": 2},
+                no_visible_errors=not after["wrong_proposals"],
+            )
         report["prompt_check"] = {
             "criteria": conditions,
             "recommendation": "validate_further" if all(conditions.values()) else "retain_baseline",

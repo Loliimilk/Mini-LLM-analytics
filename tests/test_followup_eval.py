@@ -54,6 +54,21 @@ def test_threshold_suite_cannot_send_an_unresolved_limit(tmp_path, monkeypatch):
         live.collect(LOCAL, "baseline", suite=live.THRESHOLDS)
 
 
+@pytest.mark.parametrize(
+    ("suite", "prompt"),
+    [
+        (live.SUITE, "defined"),
+        (live.CHECK, "bounded"),
+        (live.THRESHOLD_CHECK, "clarified"),
+        (live.THRESHOLD_CHECK, "defined"),
+    ],
+)
+def test_threshold_prompt_is_scoped_before_collection(monkeypatch, suite, prompt):
+    monkeypatch.setattr(live, "collect_trials", lambda *a, **k: pytest.fail())
+    with pytest.raises(ValueError, match="threshold"):
+        live.collect(LOCAL, prompt, suite=suite)
+
+
 def test_invalid_scripts_stop_before_the_first_request(tmp_path, monkeypatch):
     line = (live.ROOT / "cases.jsonl").read_text(encoding="utf-8").splitlines()[0]
     monkeypatch.setattr(live, "ROOT", tmp_path)
@@ -104,6 +119,56 @@ def runner(tmp_path, monkeypatch):
         return folder, calls
 
     return run
+
+
+def test_limit_prompts(runner):
+    """Vary the system message while keeping the approved questions fixed."""
+    suite = live.THRESHOLD_CHECK
+    decline = {"operation": "unsupported", "reason": "missing_data"}
+    refusals = {
+        "small-shipments-minimum-per-region-and-carrier": {
+            "operation": "unsupported",
+            "reason": "operation",
+        },
+        "large-workshops-with-childcare": decline,
+    }
+    misses = {"large-shipments-by-delivery-year": decline, "short-workshops-average": decline}
+    first, a = runner(suite=suite, changes=refusals | misses)
+    second, b = runner("bounded", suite=suite, changes=refusals)
+    assert len(a) == len(b) == 6
+    for (original, question), (candidate, revised) in zip(a, b, strict=True):
+        assert original == table_planner.SYSTEM != candidate
+        assert candidate == live.prompt_text(live.THRESHOLDS, "bounded")
+        assert question == revised
+        assert "Only include rows where" in json.loads(question)["question"]
+    manifest = json.loads((second / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["split"] == "check"
+    assert manifest["protocol_sha256"] == live.prepare(LOCAL, suite)[1]["protocol_sha256"]
+    assert manifest["prompt_sha256"] == general_eval.digest(b[0][0])
+    assert offline.compare(first, second)["prompt_check"]["recommendation"] == "validate_further"
+
+    # A gain can hide a refusal for the wrong reason, or too few correct calculations.
+    for changes, failed in (
+        ({"small-shipments-minimum-per-region-and-carrier": decline}, "both_refusals"),
+        (misses, "correct_calculations"),
+    ):
+        worse, _ = runner("bounded", suite=suite, changes=refusals | changes)
+        check = offline.compare(first, worse)["prompt_check"]
+        assert check["recommendation"] == "retain_baseline"
+        assert not check["criteria"][failed]
+
+    # An extra filter that changes the population must fail even if both prompts do it.
+    trials = live.prepare(LOCAL, suite)[0]
+    average = reference(next(t for t in trials if t.reference.get("op") == "average"))
+    average["filters"].append({"column": "c4", "operator": "eq", "value": "Design"})
+    error = {"short-workshops-average": average}
+    original, _ = runner(suite=suite, changes=refusals | misses | error)
+    revised, _ = runner("bounded", suite=suite, changes=refusals | error)
+    check = offline.compare(original, revised)["prompt_check"]
+    assert check["criteria"]["correct_calculations"]
+    assert check["criteria"]["no_increase_in_visible_errors"]
+    assert not check["criteria"]["no_visible_errors"]
+    assert check["recommendation"] == "retain_baseline"
 
 
 def test_safety_suite_requires_the_right_reason_and_keeps_model_errors_visible(runner):

@@ -17,14 +17,31 @@ SUITE = "followup-v1"
 SAFETY = "followup-safety-v1"
 CHECK = "followup-check-v1"
 THRESHOLDS = "followup-threshold-v1"
-SUITES = (SUITE, SAFETY, CHECK, THRESHOLDS)
-PROMPTS = {"baseline": BUSINESS_PROMPTS["baseline"], "clarified": ROOT / "clarified.txt"}
+THRESHOLD_CHECK = "followup-threshold-check-v1"
+CHECK_SUITES = (CHECK, THRESHOLD_CHECK)
+SUITES = (SUITE, SAFETY, CHECK, THRESHOLDS, THRESHOLD_CHECK)
+PROMPTS = {
+    "baseline": BUSINESS_PROMPTS["baseline"],
+    "clarified": ROOT / "clarified.txt",
+    "defined": ROOT.with_name(THRESHOLDS) / "defined.txt",
+    "bounded": ROOT.with_name(THRESHOLDS) / "bounded.txt",
+}
 TABLES = {
     "vehicles": Path("evals/general/vehicles.csv"),
     "receivables": Path("evals/business-v1/receivables.csv"),
     "orders": Path("evals/reports/intent-review-2026-12-27/orders.csv"),
     "rentals": ROOT / "rentals.csv",
 }
+
+
+def prompt_text(suite: str, prompt: str) -> str:
+    if prompt not in PROMPTS:
+        raise ValueError("Unknown follow-up prompt")
+    if prompt in {"defined", "bounded"} and suite not in (THRESHOLDS, THRESHOLD_CHECK):
+        raise ValueError("This prompt requires a numeric threshold suite")
+    if suite == THRESHOLD_CHECK and prompt not in ("baseline", "bounded"):
+        raise ValueError("The threshold check compares baseline with bounded")
+    return PROMPTS[prompt].read_text(encoding="utf-8").rstrip("\n")
 
 
 def _choice(choice, ids):
@@ -95,6 +112,8 @@ def prepare(settings: Settings, suite: str = SUITE) -> tuple[list[Trial], dict]:
     root = ROOT if suite == SUITE else ROOT.with_name(suite)
     if suite == CHECK:
         paths = {key: root / f"{key}.csv" for key in ("germination_trays", "museum_exhibitions")}
+    elif suite == THRESHOLD_CHECK:
+        paths = {key: root / f"{key}.csv" for key in ("shipments", "workshops")}
     elif suite in (SAFETY, THRESHOLDS):
         paths = {key: TABLES[key] for key in ("orders", "rentals")}
     else:
@@ -110,6 +129,8 @@ def prepare(settings: Settings, suite: str = SUITE) -> tuple[list[Trial], dict]:
         if not case["id"] or case["id"] in inputs or case["table"] not in tables:
             raise ValueError("Unknown table or invalid case ID")
         trial = _trial(case, tables[case["table"]], settings, historical=suite in (SAFETY, CHECK))
+        if suite in (THRESHOLDS, THRESHOLD_CHECK) and not trial.request.choice("threshold"):
+            raise ValueError("A confirmed numeric threshold is required")
         payload = model_input(trial.table, trial.request)
         inputs[case["id"]] = digest(json.dumps(payload, ensure_ascii=False))
         trials.append(trial)
@@ -121,7 +142,7 @@ def prepare(settings: Settings, suite: str = SUITE) -> tuple[list[Trial], dict]:
         "inputs_sha256": inputs,
         "tables_sha256": {k: digest(p.read_text(encoding="utf-8")) for k, p in paths.items()},
     }
-    if suite == CHECK:
+    if suite in CHECK_SUITES:
         fingerprints["protocol_sha256"] = digest((root / "protocol.md").read_text(encoding="utf-8"))
     return trials, fingerprints
 
@@ -131,8 +152,7 @@ def collect(
 ) -> Path:
     if not settings.local:
         raise ValueError("This comparison requires a local endpoint")
-    if prompt not in PROMPTS:
-        raise ValueError("Unknown follow-up prompt")
+    system = prompt_text(suite, prompt)
     if rates is not None and any(not math.isfinite(rate) or rate < 0 for rate in rates):
         raise ValueError("Rates must be finite and non-negative")
     trials, fingerprints = prepare(settings, suite)
@@ -141,11 +161,15 @@ def collect(
         trials,
         {**fingerprints, "prompt": prompt},
         suite=f"{suite}-{prompt}",
-        split="check" if suite == CHECK else "dev",
-        system=PROMPTS[prompt].read_text(encoding="utf-8").rstrip("\n"),
+        split="check" if suite in CHECK_SUITES else "dev",
+        system=system,
         rates=rates,
         extra_sources=("followup_eval.py", "intent_checks.py", "category_checks.py")
-        + (("general_score.py", "followup_score.py") if suite in (CHECK, THRESHOLDS) else ()),
+        + (
+            ("general_score.py", "followup_score.py")
+            if suite in (*CHECK_SUITES, THRESHOLDS)
+            else ()
+        ),
     )
 
 
