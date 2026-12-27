@@ -397,6 +397,7 @@ function Review({
           session={session}
           original={plan}
           categoryChecks={proposal.category_checks}
+          textChecks={proposal.text_checks}
           sharedColumns={input.columns}
           apply={apply}
           close={editQuestion}

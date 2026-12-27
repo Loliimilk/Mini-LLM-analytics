@@ -14,6 +14,15 @@
 .filters {
   margin: 4px 0;
   padding-inline-start: 20px;
+  overflow-wrap: anywhere;
+}
+.spellingActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 6px;
+}
+.spellingActions bdi {
+  white-space: pre-wrap;
 }
 .types {
   margin: 4px 0 10px;

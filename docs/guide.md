@@ -130,6 +130,14 @@ undoes local edits. When several spellings match, open **Filters** to enter
 the exact value. You can also keep the original spelling to check for an
 empty result. None of these actions sends another request to the model.
 
+For **Text** filters, select **Show spelling** to reveal a single match
+from your table. For example, a filter for `rye` misses `Rye` in the
+[tray data](../evals/followup-check-v1/germination_trays.csv). Select
+**Use Rye** to update the draft, then review it before running. For an
+average of `seeds_sown`, rows 3, 6 and 7 give **72**. If several spellings
+exist or the value is absent, use **Edit filter** to review the column
+and value. A spelling match alone cannot verify the intended meaning.
+
 The SDK can retry a transient failure once. The connection timeout is 5 seconds.
 The read timeout per attempt is 90 seconds locally and 30 seconds remotely.
 Failed or malformed responses leave the previous calculation in place.

@@ -14,7 +14,9 @@ import type {
   Reason,
   ReviewedInput,
   Session,
+  TextCheck,
 } from "./api";
+import { TextNotice } from "./TextNotice";
 import { planKey } from "./history";
 import r from "./planReview.module.css";
 import q from "./question.module.css";
@@ -154,6 +156,7 @@ export function PlanReview({
   original,
   sharedColumns,
   categoryChecks = [],
+  textChecks = [],
   apply,
   close,
 }: {
@@ -161,11 +164,15 @@ export function PlanReview({
   original: Plan;
   sharedColumns: ReviewedInput["columns"];
   categoryChecks?: CategoryCheck[];
+  textChecks?: TextCheck[];
   apply: (plan: Plan) => void;
   close: () => void;
 }) {
   const [plan, setPlan] = useState(original);
-  const [editor, setEditor] = useState<Editor>();
+  const [editor, setEditor] = useState<{
+    name: Editor;
+    filterIndex?: number;
+  }>();
   const [confirmed, setConfirmed] = useState(false);
   const prompts = checks(session.profile, plan);
   const fixedGroup = fixedGroupColumn(plan);
@@ -180,15 +187,19 @@ export function PlanReview({
     return (
       <div className={q.editor}>
         <div className={s.split}>
-          <h3>{editor}</h3>
+          <h3>{editor.name}</h3>
           <button onClick={() => setEditor(undefined)}>Cancel edit</button>
         </div>
-        {editor === "Measure" ? (
+        {editor.name === "Measure" ? (
           <Measure {...props} />
-        ) : editor === "Group by" ? (
+        ) : editor.name === "Group by" ? (
           <Grouping {...props} />
         ) : (
-          <Filters {...props} focusIndex={0} suggestValues={false} />
+          <Filters
+            {...props}
+            focusIndex={editor.filterIndex ?? 0}
+            suggestValues={false}
+          />
         )}
         <p className={q.hint}>
           Changes stay local. Review them before running.
@@ -222,7 +233,7 @@ export function PlanReview({
             <ul aria-live="polite" className={r.filters}>
               {plan.filters.map((f, i) => {
                 // Edits can shift filter indices. Only reuse checks for the same predicate.
-                const check = categoryChecks.find(({ index }) => {
+                const matches = ({ index }: { index: number }) => {
                   const source = original.filters[index];
                   return (
                     source?.operator === "eq" &&
@@ -230,18 +241,30 @@ export function PlanReview({
                     source.column === f.column &&
                     source.value === f.value
                   );
-                });
+                };
+                const check = categoryChecks.find(matches);
+                const text = textChecks.find(matches);
+                const useLabel = (value: string) =>
+                  update({
+                    ...plan,
+                    filters: plan.filters.with(i, { ...f, value }),
+                  });
                 return (
                   <li key={i}>
                     <bdi>{filterLabel(session.profile, f)}</bdi>
                     {check && (
-                      <CategoryNotice
-                        check={check}
-                        useLabel={(value) =>
-                          update({
-                            ...plan,
-                            filters: plan.filters.with(i, { ...f, value }),
-                          })
+                      <CategoryNotice check={check} useLabel={useLabel} />
+                    )}
+                    {text && typeof f.value === "string" && (
+                      <TextNotice
+                        key={JSON.stringify([plan.revision, f.column, f.value])}
+                        session={session}
+                        status={text.status}
+                        column={f.column}
+                        value={f.value}
+                        useLabel={useLabel}
+                        edit={() =>
+                          setEditor({ name: "Filters", filterIndex: i })
                         }
                       />
                     )}
@@ -266,7 +289,7 @@ export function PlanReview({
         />
         <div className={q.edits}>
           {(["Measure", "Filters", "Group by"] as const).map((name) => (
-            <button key={name} onClick={() => setEditor(name)}>
+            <button key={name} onClick={() => setEditor({ name })}>
               {name}
             </button>
           ))}

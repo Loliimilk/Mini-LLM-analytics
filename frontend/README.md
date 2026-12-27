@@ -120,6 +120,15 @@ The review flags this combination so you can keep or edit it.
 **Model request** shows measured latency, attempts and available token
 counts before you run.
 
+A **Text** filter can refer to a name or other private value. The
+proposal flags spelling mismatches without including alternatives.
+**Show spelling** requests one value from the local API. **Hide spelling**
+discards it. **Use** applies it to the draft only. **Edit filter** opens
+the relevant condition when there is no unique match. Changing the
+question leaves these local edits out of the next model request.
+The checks cover the original proposal. Manually entered values still
+require your review.
+
 ### Clarify a question
 
 When two dates could define a period, choose the intended shared field

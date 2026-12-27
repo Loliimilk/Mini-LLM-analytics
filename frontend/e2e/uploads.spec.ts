@@ -1,5 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
-import type { CategoryCheck, Condition, Plan, ReviewIssue } from "../src/api";
+import type {
+  CategoryCheck,
+  Condition,
+  Plan,
+  ReviewIssue,
+  TextCheck,
+} from "../src/api";
 
 const text =
   "vehicle_id,sale_year,accident_date,repair_cost\n001,2022,2024-01-15,500\n001,2022,2024-05-10,300\n002,2024,2024-06-08,400\n003,2024,2025-03-20,";
@@ -1174,11 +1180,12 @@ test("editing preserves review settings until cancellation, a different file or 
   expect(requests).toHaveLength(3);
 });
 
-async function reviewCategories(
+async function reviewFilters(
   page: Page,
   filters: Condition[],
   checks: CategoryCheck[],
   group_by?: Plan["group_by"],
+  textChecks: TextCheck[] = [],
 ) {
   const requests = { plans: 0, queries: 0 };
   await page.route("**/api/v1/planner", (route) =>
@@ -1206,18 +1213,27 @@ async function reviewCategories(
           group_by,
         },
         category_checks: checks,
+        text_checks: textChecks,
       },
     });
   });
-  await activate(
-    page,
-    "category,status\nB2B,Unpaid\nb2b,Paid\nb2b,Unpaid",
-    "bills.csv",
-  );
+  if (textChecks.length) {
+    await activate(
+      page,
+      "crop,light_level\nRye,Full\nRye,Partial\nOats,Full\nOATS,Partial",
+      "trays.csv",
+    );
+  } else {
+    await activate(
+      page,
+      "category,status\nB2B,Unpaid\nb2b,Paid\nb2b,Unpaid",
+      "bills.csv",
+    );
+  }
   page.on("request", (req) => {
     if (req.url().endsWith("/query")) requests.queries++;
   });
-  await page.getByRole("searchbox").fill("How many bills match?");
+  await page.getByRole("searchbox").fill("How many rows match?");
   await button(page, "Ask").click();
   await button(page, "Send to model").click();
   await expect(page.getByRole("dialog")).toHaveAccessibleName(
@@ -1229,7 +1245,7 @@ async function reviewCategories(
 test("review warns once about a fixed group without changing the plan", async ({
   page,
 }) => {
-  const requests = await reviewCategories(
+  const requests = await reviewFilters(
     page,
     [
       { column: "c1", operator: "eq", value: "B2B" },
@@ -1260,7 +1276,7 @@ test("category spelling changes only on request and survives filter reordering",
   page,
 }) => {
   await page.setViewportSize({ width: 320, height: 568 });
-  const requests = await reviewCategories(
+  const requests = await reviewFilters(
     page,
     [
       { column: "c1", operator: "eq", value: "B2B" },
@@ -1296,7 +1312,7 @@ test("category spelling changes only on request and survives filter reordering",
 test("ambiguous categories can be edited and unmatched categories can return no rows", async ({
   page,
 }) => {
-  const requests = await reviewCategories(
+  const requests = await reviewFilters(
     page,
     [
       { column: "c1", operator: "eq", value: "B2b" },
@@ -1318,4 +1334,121 @@ test("ambiguous categories can be edited and unmatched categories can return no 
   await button(page, "Run calculation").click();
   await expect(page.getByText("No rows match these filters.")).toBeVisible();
   expect(requests).toEqual({ plans: 1, queries: 1 });
+});
+
+const rye: Condition = { column: "c1", operator: "eq", value: "rye" };
+const available: TextCheck = { index: 0, status: "available" };
+
+test("a local text lookup discloses one spelling only on demand and keeps it out of the next question", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  const lookups: unknown[] = [];
+  const questions: string[] = [];
+  page.on("request", (req) => {
+    if (req.url().endsWith("/table/spelling")) lookups.push(req.postDataJSON());
+    if (req.url().endsWith("/plan")) questions.push(req.postData()!);
+  });
+  const counters = await reviewFilters(page, [rye], [], undefined, [available]);
+  const dialog = page.getByRole("dialog");
+  const show = button(page, "Show spelling");
+  const use = button(page, "Use Rye");
+  await expect(dialog).not.toContainText("Rye");
+  expect(lookups).toEqual([]);
+  await show.press("Enter");
+  await expect(use).toBeVisible();
+  await expect(dialog.getByText("crop is rye", { exact: true })).toBeVisible();
+  expect(lookups).toEqual([
+    {
+      column: "c1",
+      value: "rye",
+      revision: JSON.parse(questions[0]!).revision,
+    },
+  ]);
+  expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+    true,
+  );
+  await button(page, "Hide spelling").click();
+  await expect(use).toHaveCount(0);
+  await show.click();
+  await use.click();
+  await expect(dialog.getByText("crop is Rye", { exact: true })).toBeVisible();
+  await expect(dialog).toContainText("Edited locally");
+  expect(counters).toEqual({ plans: 1, queries: 0 });
+  await button(page, "Edit question").click();
+  await button(page, "Ask").click();
+  await button(page, "Send to model").click();
+  await expect(show).toBeVisible();
+  await expect(use).toHaveCount(0);
+  expect(questions).toHaveLength(2);
+  expect(questions[1]).toEqual(questions[0]);
+  expect(questions[1]).not.toMatch(/Rye|text_checks|candidate/);
+  await show.click();
+  await use.click();
+  await button(page, "Restore model proposal").click();
+  await expect(show).toBeVisible();
+  await expect(use).toHaveCount(0);
+  await show.click();
+  await use.click();
+  await button(page, "Run calculation").click();
+  await expect(result(page).locator("strong")).toHaveText("2");
+  expect(counters).toEqual({ plans: 2, queries: 1 });
+});
+
+test("ambiguous and missing text allow a targeted edit or an intentionally empty result", async ({
+  page,
+}) => {
+  const lookups: string[] = [];
+  page.on("request", (req) => {
+    if (req.url().endsWith("/table/spelling")) lookups.push(req.url());
+  });
+  const counters = await reviewFilters(
+    page,
+    [
+      { ...rye, value: "oats" },
+      { column: "c2", operator: "eq", value: "low" },
+    ],
+    [],
+    undefined,
+    [
+      { index: 0, status: "ambiguous" },
+      { index: 1, status: "unmatched" },
+    ],
+  );
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("Several spellings exist.");
+  await expect(button(page, "Show spelling")).toHaveCount(0);
+  await button(page, "Edit filter").last().click();
+  await expect(dialog.getByLabel("Filter column").last()).toBeFocused();
+  await dialog.getByLabel("Remove condition").first().click();
+  await button(page, "Apply").click();
+  await expect(dialog).not.toContainText("Several spellings");
+  await expect(dialog).toContainText("This filter will return no rows.");
+  await button(page, "Run calculation").click();
+  await expect(page.getByText("No rows match these filters.")).toBeVisible();
+  expect(counters).toEqual({ plans: 1, queries: 1 });
+  expect(lookups).toEqual([]);
+});
+
+test("a failed spelling lookup can be retried without resending the question", async ({
+  page,
+}) => {
+  await page.route(
+    "**/api/v1/table/spelling",
+    (route) =>
+      route.fulfill({
+        status: 503,
+        json: { message: "Could not check the spelling." },
+      }),
+    { times: 1 },
+  );
+  const counters = await reviewFilters(page, [rye], [], undefined, [available]);
+  await button(page, "Show spelling").click();
+  await expect(page.getByRole("alert")).toContainText(
+    "Could not check the spelling.",
+  );
+  await button(page, "Try again").click();
+  await expect(button(page, "Use Rye")).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  expect(counters).toEqual({ plans: 1, queries: 0 });
 });

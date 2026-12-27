@@ -285,12 +285,43 @@ export type CategoryCheck = { index: number } & (
   | { status: "suggestion"; candidate: string }
   | { status: "ambiguous" | "unmatched"; candidate: null }
 );
+export interface TextCheck {
+  index: number;
+  status: "available" | "ambiguous" | "unmatched";
+}
+
+export function getTextSpelling(
+  session: Session,
+  column: string,
+  value: string,
+  signal: AbortSignal,
+) {
+  return request<{ candidate: string | null }>(
+    "table/spelling",
+    {
+      method: "POST",
+      headers: {
+        ...authorization(session),
+        "Content-Type": "application/json",
+      },
+      signal: AbortSignal.any([signal, AbortSignal.timeout(30000)]),
+      body: JSON.stringify({
+        revision: session.profile.revision,
+        column,
+        value,
+      }),
+    },
+    session,
+  );
+}
+
 export interface Proposal {
   reason: Reason | null;
   review_issue?: ReviewIssue | null;
   status: "review" | "clarify" | "unsupported";
   plan: Plan | null;
   category_checks?: CategoryCheck[];
+  text_checks?: TextCheck[];
   latency_ms: number;
   attempts: number;
   input_tokens: number | null;
@@ -348,7 +379,12 @@ export function proposeSales(
   return request<
     Omit<
       Proposal,
-      "plan" | "status" | "reason" | "category_checks" | "review_issue"
+      | "plan"
+      | "status"
+      | "reason"
+      | "category_checks"
+      | "text_checks"
+      | "review_issue"
     > & {
       decision: SalesDecision;
     }
