@@ -15,6 +15,8 @@ from mini_llm_analytics.table_planner import PlanRequest, model_input
 ROOT = Path("evals/followup-v1")
 SUITE = "followup-v1"
 SAFETY = "followup-safety-v1"
+CHECK = "followup-check-v1"
+SUITES = (SUITE, SAFETY, CHECK)
 PROMPTS = {"baseline": BUSINESS_PROMPTS["baseline"], "clarified": ROOT / "clarified.txt"}
 TABLES = {
     "vehicles": Path("evals/general/vehicles.csv"),
@@ -79,13 +81,18 @@ def _trial(case, table, settings) -> Trial:
 
 def prepare(settings: Settings, suite: str = SUITE) -> tuple[list[Trial], dict]:
     """Validate all scripted choices before collection. Only the CSV allowlist is readable."""
-    if suite not in {SUITE, SAFETY}:
+    if suite not in SUITES:
         raise ValueError("Unknown follow-up suite")
-    paths = TABLES if suite == SUITE else {key: TABLES[key] for key in ("orders", "rentals")}
+    root = ROOT if suite == SUITE else ROOT.with_name(suite)
+    if suite == CHECK:
+        paths = {key: root / f"{key}.csv" for key in ("germination_trays", "museum_exhibitions")}
+    elif suite == SAFETY:
+        paths = {key: TABLES[key] for key in ("orders", "rentals")}
+    else:
+        paths = TABLES
     tables = {
         key: profile_table(read_table(path.read_bytes(), path.name)) for key, path in paths.items()
     }
-    root = ROOT if suite == SUITE else ROOT.with_name(SAFETY)
     text = (root / "cases.jsonl").read_text(encoding="utf-8")
     inputs = {}
     trials = []
@@ -99,12 +106,15 @@ def prepare(settings: Settings, suite: str = SUITE) -> tuple[list[Trial], dict]:
         trials.append(trial)
     if not trials:
         raise ValueError("Empty follow-up suite")
-    return trials, {
+    fingerprints = {
         "suite": suite,
         "cases_sha256": digest(text),
         "inputs_sha256": inputs,
         "tables_sha256": {k: digest(p.read_text(encoding="utf-8")) for k, p in paths.items()},
     }
+    if suite == CHECK:
+        fingerprints["protocol_sha256"] = digest((root / "protocol.md").read_text(encoding="utf-8"))
+    return trials, fingerprints
 
 
 def collect(
@@ -122,16 +132,17 @@ def collect(
         trials,
         {**fingerprints, "prompt": prompt},
         suite=f"{suite}-{prompt}",
-        split="dev",
+        split="check" if suite == CHECK else "dev",
         system=PROMPTS[prompt].read_text(encoding="utf-8").rstrip("\n"),
         rates=rates,
-        extra_sources=("followup_eval.py", "intent_checks.py", "category_checks.py"),
+        extra_sources=("followup_eval.py", "intent_checks.py", "category_checks.py")
+        + (("general_score.py", "followup_score.py") if suite == CHECK else ()),
     )
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--suite", choices=(SUITE, SAFETY), default=SUITE)
+    parser.add_argument("--suite", choices=SUITES, default=SUITE)
     parser.add_argument("--prompt", required=True, choices=PROMPTS)
     parser.add_argument("--usd-per-million", nargs=2, type=float, metavar=("INPUT", "OUTPUT"))
     args = parser.parse_args()
