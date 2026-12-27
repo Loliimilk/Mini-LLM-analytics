@@ -206,7 +206,7 @@ def test_link_a_nonstandard_currency_column_without_guessing_other_measures():
         table.with_unit("c1")
 
 
-@pytest.mark.parametrize("header", ["currency", "Currency Code", "unit", "валюта"])
+@pytest.mark.parametrize("header", ["currency", "Currency Code", "unit", "units", "валюта"])
 def test_mixed_units_block_arithmetic_until_filtered(header):
     table = profile(f"amount,{header}\n100,USD\n200,EUR\n75,\n,EUR")
     for op in ("sum", "average", "min", "max"):
@@ -218,3 +218,60 @@ def test_mixed_units_block_arithmetic_until_filtered(header):
     assert run(table.with_unit("c1", "EUR"), **dollars).status == "incompatible_units"
     missing = run(table, operation="sum", column="c1", filters=[condition("c2", "is_missing")])
     assert missing.status == "incompatible_units" and missing.value is None
+
+
+@pytest.mark.parametrize("measure", ["quantity", "attendees", "duration_minutes"])
+def test_a_currency_column_does_not_make_an_unrelated_measure_monetary(measure):
+    table = profile(f"{measure},price,currency\n2,10,USD\n3,20,USD")
+    for version in (table, table.with_reading("c2", Reading.TEXT)):
+        result = run(version, operation="sum", column="c1")
+        assert (result.status, result.value, result.unit) == ("success", 5, None)
+
+
+@pytest.mark.parametrize("header", ["units", "Units", "unit"])
+def test_numeric_unit_headers_are_measures_not_per_row_labels(header):
+    table = profile(f"product,{header},price\nA,2,10\nB,3,20")
+    for column, total in (("c2", 5), ("c3", 30)):
+        answer = run(table, operation="sum", column=column, group_by={"column": "c1"})
+        assert (answer.status, answer.value, answer.unit) == ("success", total, None)
+        assert answer.row_numbers == (1, 2)
+    mixed = profile(f"product,{header},price,currency\nA,2,10,USD\nB,3,20,EUR")
+    assert run(mixed, operation="sum", column="c3").status == "incompatible_units"
+
+
+def test_numeric_currency_codes_and_invalid_explicit_sources_are_not_silently_ignored():
+    codes = profile("amount,currency\n100,840\n200,978")
+    assert run(codes, operation="sum", column="c1").status == "incompatible_units"
+    linked = profile("amount,units\n100,01\n200,02").with_unit("c1", source="c2")
+    edited = linked.with_reading("c2", Reading.DOT)
+    assert run(edited, operation="sum", column="c1").status == "incompatible_units"
+
+
+@pytest.mark.parametrize("header", ["unit", "units"])
+def test_text_units_can_label_one_measure_but_not_multiple_measures(header):
+    weight = profile(f"weight,{header}\n2,kg\n3,kg")
+    total = run(weight, operation="sum", column="c1")
+    assert (total.value, total.unit) == (5, "kg")
+    mixed = profile(f"price,weight,{header}\n2,10,kg\n3,20,kg")
+    for column in ("c1", "c2"):
+        assert run(mixed, operation="sum", column=column).unit is None
+    linked = mixed.with_unit("c2", source="c3")
+    assert run(linked, operation="sum", column="c2").unit == "kg"
+
+
+def test_explicit_units_keep_priority_over_auto_labels():
+    table = profile("balance,currency\n2,USD\n3,USD")
+    explicit = table.with_unit("c1", source="c2")
+    result = run(explicit, operation="sum", column="c1")
+    assert (result.value, result.unit) == (5, "USD")
+    price = profile("price,currency\n0,USD\n,EUR")
+    result = run(price, operation="sum", column="c1")
+    assert (result.value, result.unit, result.excluded_rows) == (0, "USD", (2,))
+
+
+def test_a_second_measure_prevents_automatic_price_labels_but_not_currency_checks():
+    table = profile("quantity,price,currency\n2,10,USD\n3,20,EUR")
+    assert run(table, operation="sum", column="c2").status == "incompatible_units"
+    usd = dict(operation="sum", column="c2", filters=[condition("c3", "eq", "USD")])
+    assert run(table, **usd).unit is None
+    assert run(table.with_unit("c2", "USD"), **usd).unit == "USD"

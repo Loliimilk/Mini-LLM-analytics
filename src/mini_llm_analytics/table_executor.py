@@ -20,7 +20,8 @@ _COMPARISONS = {
     "gt": operator.gt,
     "gte": operator.ge,
 }
-_UNIT_HEADERS = {"currency", "currency_code", "unit", "units", "валюта"}
+_CURRENCY_HEADERS = {"currency", "currency_code", "валюта"}
+_AMOUNT_HEADERS = {"amount", "price", "unit_price", "cost"}
 DISPLAY_GROUPS = 20
 _MAX_INTEGER = 10**512
 
@@ -146,18 +147,29 @@ def _aggregate(op: TableOperation, target: Column | None, rows: list[int], key=N
     return GroupResult(key, result, len(rows), len(values))
 
 
+def _header(column: Column) -> str:
+    return "_".join(column.name.casefold().split())
+
+
 def _unit(table: TableProfile, target: Column, rows: list[int]) -> str | None:
-    # Guard common currency fields even without explicit metadata. Several measures
-    # may share a table, so a generic currency header alone cannot label each one.
+    # Checking for mixed units and assigning a label are separate decisions.
     unit = target.unit
-    single_measure = sum(c.reading.kind == "number" for c in table.columns) == 1
+    auto_label = sum(c.reading.kind == "number" for c in table.columns) == 1
     for column in table.columns:
-        header = "_".join(column.name.casefold().split())
         if target.unit_source:
             if column.id != target.unit_source:
                 continue
-        elif header not in _UNIT_HEADERS:
-            continue
+        else:
+            if column.id == target.id:
+                continue
+            header = _header(column)
+            if header in _CURRENCY_HEADERS:
+                # A currency column alone does not turn a quantity into money.
+                if _header(target) not in _AMOUNT_HEADERS:
+                    auto_label = False
+            elif header not in {"unit", "units"} or column.reading.kind == "number":
+                # Numeric "units" often counts items. Currency codes still need validation.
+                continue
         for i in rows:
             if target.values[i] is None:
                 continue
@@ -167,7 +179,7 @@ def _unit(table: TableProfile, target: Column, rows: list[int]) -> str | None:
             if unit is not None and unit != label.strip():
                 raise ValueError
             unit = label.strip()
-    return unit if target.unit_source or single_measure else target.unit
+    return unit if target.unit_source or auto_label else target.unit
 
 
 def execute_table(table: TableProfile, proposal: object) -> TableResult:
