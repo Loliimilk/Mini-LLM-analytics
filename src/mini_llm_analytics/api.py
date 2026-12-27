@@ -13,7 +13,13 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from mini_llm_analytics.category_checks import CategoryCheck, category_checks
+from mini_llm_analytics.category_checks import (
+    CategoryCheck,
+    TextCheck,
+    category_checks,
+    text_checks,
+    text_spelling,
+)
 from mini_llm_analytics.config import Settings, load_settings
 from mini_llm_analytics.demo import EXAMPLES
 from mini_llm_analytics.intent_checks import IssueCode, request_issue, review_issue
@@ -22,7 +28,7 @@ from mini_llm_analytics.planner import PlannerError, Usage, plan_question
 from mini_llm_analytics.profiler import Reading, TableProfile, profile_table
 from mini_llm_analytics.sales import AMOUNT_UNITS, amount_column, validate_sales
 from mini_llm_analytics.sample import sample_bytes
-from mini_llm_analytics.schemas import ColumnId, PlannerDecision, TablePlan
+from mini_llm_analytics.schemas import ColumnId, FilterText, PlannerDecision, TablePlan
 from mini_llm_analytics.sessions import (
     SessionCapacity,
     SessionUnavailable,
@@ -71,6 +77,7 @@ class OpenedTable(BaseModel):
 
 class ReviewProposal(Proposal):
     category_checks: list[CategoryCheck]
+    text_checks: list[TextCheck] = Field(default_factory=list)
     review_issue: IssueCode | None = None
 
 
@@ -91,6 +98,14 @@ class ColumnEdit(BaseModel):
 
 class ReadingEdit(ColumnEdit):
     reading: Reading
+
+
+class SpellingRequest(ColumnEdit):
+    value: FilterText = Field(repr=False)
+
+
+class SpellingResult(BaseModel):
+    candidate: FilterText | None = Field(repr=False)
 
 
 class ConversionExample(BaseModel):
@@ -338,6 +353,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise StaleRevision
         return table
 
+    @router.post("/table/spelling", responses=table_errors)
+    def spelling(token: Token, change: SpellingRequest) -> SpellingResult:
+        """Return at most one matching text spelling without asking the model."""
+        table = current_table(token, change)
+        try:
+            candidate = text_spelling(table, change.column, change.value)
+        except ValueError as exc:
+            raise InvalidPlan from exc
+        return SpellingResult(candidate=candidate)
+
     @router.post("/table/preview", responses=table_errors)
     def preview(token: Token, change: ReadingEdit) -> ReadingPreview:
         """Check all cells against a reading without committing the proposed change."""
@@ -419,10 +444,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 update={"plan": None, "status": issue.status, "reason": issue.reason}
             )
         checks = category_checks(table, proposal.plan) if proposal.plan else []
+        text = text_checks(table, proposal.plan) if proposal.plan else []
         current_table(token, request)  # The table may have changed during the model call.
         return ReviewProposal(
             **proposal.model_dump(),
             category_checks=checks,
+            text_checks=text,
             review_issue=issue.code if issue else None,
         )
 

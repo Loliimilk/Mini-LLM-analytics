@@ -167,7 +167,7 @@ async def test_local_questions_skip_model_but_still_enforce_approval(
         assert response.status_code == 422
     reply = (await client.post(PREFIX + "/plan", json=body)).json()
     assert (reply["status"], reply["reason"], reply["review_issue"]) == (status, reason, issue)
-    assert reply["plan"] is None and reply["category_checks"] == []
+    assert reply["plan"] is None and reply["category_checks"] == reply["text_checks"] == []
     assert reply["attempts"] == 0 and reply["input_tokens"] is None and not calls
 
 
@@ -285,10 +285,11 @@ async def test_post_model_mismatch_preserves_usage_and_never_returns_a_runnable_
         question="Average cost? Use cost as the measure.",
         focus={"kind": "measure", "column": "c2"},
     )
-    replies.extend([{**AVERAGE, "operation": "sum"}, COUNT, AVERAGE])
+    wrong = {**COUNT, "filters": [{"column": "c1", "operator": "eq", "value": "absent"}]}
+    replies.extend([{**AVERAGE, "operation": "sum"}, wrong, AVERAGE])
     for _ in range(2):
         reply = (await client.post(PREFIX + "/plan", json=body)).json()
-        assert reply["plan"] is None and reply["category_checks"] == []
+        assert reply["plan"] is None and reply["category_checks"] == reply["text_checks"] == []
         assert reply["status"] == "clarify" and reply["review_issue"] == "measure"
         assert reply["attempts"] == 1 and reply["input_tokens"] == 42
     accepted = (await client.post(PREFIX + "/plan", json=body)).json()
@@ -378,7 +379,7 @@ async def test_no_fallback_calculation(case, status, reason):
     proposal = (await client.post(PREFIX + "/plan", json=body)).json()
     assert proposal["status"] == status and proposal["plan"] is None
     assert proposal["reason"] == reason
-    assert proposal["category_checks"] == []
+    assert proposal["category_checks"] == proposal["text_checks"] == []
 
 
 async def test_category_suggestion_stays_local_until_user_edits_plan(case):
@@ -421,6 +422,90 @@ async def test_category_suggestion_stays_local_until_user_edits_plan(case):
     result = await client.post(PREFIX + "/query", json=edited)
     assert result.json()["value"] == 2
     assert len(calls) == 1
+
+
+@pytest.fixture
+async def text_case(case):
+    client, body, _, _ = case
+    opened = await client.post(
+        PREFIX + "/tables?format=csv",
+        content=b"crop,account_id,status\nRye,AC401,Paid\nRye,AC402,Paid\nOats,AC403,Due\nOATS,AC404,Due",
+        headers={"Content-Type": "application/octet-stream"},
+    )
+    session = opened.json()
+    client.headers["Authorization"] = "Bearer " + session["token"]
+    body.update(
+        revision=session["profile"]["revision"],
+        question="How many rows have rye?",
+        columns=[{"id": "c1", "label": "crop"}],
+    )
+    return case
+
+
+async def test_text_proposal_requires_a_separate_local_lookup_and_explicit_edit(text_case):
+    client, body, calls, replies = text_case
+    condition = {"column": "c1", "operator": "eq", "value": "rye"}
+    replies.append({**COUNT, "filters": [condition]})
+    response = await client.post(PREFIX + "/plan", json=body)
+    proposal = response.json()
+    assert proposal["text_checks"] == [{"index": 0, "status": "available"}]
+    assert proposal["category_checks"] == [] and proposal["plan"]["filters"] == [condition]
+    assert response.headers["cache-control"] == "no-store"
+    (request,) = calls
+    for private in ("Rye", "Oats", "OATS", "AC401", "Paid"):
+        assert private not in response.text and private not in request.content.decode()
+    assert "text_checks" not in request.content.decode()
+
+    lookup = {"revision": body["revision"], "column": "c1", "value": "rye"}
+    reply = await client.post(PREFIX + "/table/spelling", json=lookup)
+    assert reply.headers["cache-control"] == "no-store"
+    assert reply.json() == {"candidate": "Rye"}
+    original = await client.post(PREFIX + "/query", json=proposal["plan"])
+    assert original.json()["status"] == "no_matching_rows"
+    edited = {**condition, "value": reply.json()["candidate"]}
+    plan = {**proposal["plan"], "filters": [edited]}
+    assert (await client.post(PREFIX + "/query", json=plan)).json()["value"] == 2
+    assert len(calls) == 1
+
+
+async def test_exact_ambiguous_and_unknown_text_never_return_a_candidate(text_case):
+    client, body, calls, replies = text_case
+    values = ("Rye", "oats", "wheat")
+    filters = [{"column": "c1", "operator": "eq", "value": v} for v in values]
+    replies.append({**COUNT, "filters": filters})
+    proposal = (await client.post(PREFIX + "/plan", json=body)).json()
+    assert proposal["text_checks"] == [
+        {"index": 1, "status": "ambiguous"},
+        {"index": 2, "status": "unmatched"},
+    ]
+    for value in values:
+        lookup = {"revision": body["revision"], "column": "c1", "value": value}
+        reply = await client.post(PREFIX + "/table/spelling", json=lookup)
+        assert reply.status_code == 200 and reply.json() == {"candidate": None}
+    assert len(calls) == 1
+
+
+async def test_spelling_lookup_is_scoped_to_the_current_text_column(text_case):
+    client, body, calls, _ = text_case
+    url = PREFIX + "/table/spelling"
+    lookup = {"revision": body["revision"], "column": "c1", "value": "rye"}
+    for change in (
+        {"column": "c2", "value": "ac401"},
+        {"column": "c3", "value": "paid"},
+        {"column": "c9"},
+        {"value": "  "},
+        {"value": "x" * 513},
+        {"extra": "private"},
+    ):
+        reply = await client.post(url, json={**lookup, **change})
+        assert reply.status_code == 422 and reply.headers["cache-control"] == "no-store"
+        assert all(v not in reply.text for v in ("rye", "Rye", "AC401", "Paid", "private"))
+    edit = {"revision": body["revision"], "column": "c1", "reading": "Text"}
+    assert (await client.patch(PREFIX + "/table", json=edit)).status_code == 200
+    assert (await client.post(url, json=lookup)).status_code == 409
+    client.headers["Authorization"] = "Bearer unrelated"
+    assert (await client.post(url, json=lookup)).status_code == 401
+    assert not calls
 
 
 async def test_retry_timeout_and_provider_errors_are_redacted(case):

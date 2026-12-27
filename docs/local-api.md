@@ -72,9 +72,10 @@ a token, profile and nullable `sales_examples` map. Each subsequent table reques
 | `POST /tables?format=csv&profile=sales` | Same file bytes | Validated three-column sales session with offline questions |
 | `GET /table` | None | Current revision, row count and column metadata |
 | `POST /table/preview` | Column ID, current revision and proposed reading | Distinct and missing counts and up to five nonblank original and interpreted values |
+| `POST /table/spelling` | Current revision, text column ID and one proposed value | One optional spelling for local review |
 | `PATCH /table` | One column edit | Updated profile with a new revision |
 | `GET /planner` | None | Availability and, when enabled, the host, model and loopback flag |
-| `POST /plan` | Approved question, labels and revision | Proposed plan with local category checks or a nonnumeric decision |
+| `POST /plan` | Approved question, labels and revision | Proposed plan with local category and text checks or a nonnumeric decision |
 | `POST /sales/plan` | Approved question and revision for a sales session | Fixed-schema decision for review and request metrics |
 | `POST /query` | A [table plan](table-queries.md#build-a-plan) | Applied plan, counts, overall value, unit and groups |
 | `POST /rows?offset=0&limit=25` | The same plan | Matching rows in file order, up to 100 per request |
@@ -261,6 +262,30 @@ send cell values or additional requests to the model. A candidate is private
 table data. Keep it local. To accept one, replace the original filter value
 in the reviewed plan before calling `POST /query`. Leave the filter unchanged
 to allow an empty result. Equality remains exact and case-sensitive.
+
+For **Text** columns, `text_checks` contains only the original filter
+index and a status. An exact match needs no entry. The statuses are
+`available` for one printable alternative, `ambiguous` for several
+spellings and `unmatched` when none can be offered. These checks cover
+equality predicates in the original proposal. Neither a blocked plan
+nor an identifier filter produces a text warning.
+
+Only **Show spelling** requests the alternative from the local service.
+Send the session bearer token and the following JSON body to
+`POST /table/spelling`, substituting the current revision and column ID.
+
+```json
+{"revision": "0123456789abcdef0123456789abcdef", "column": "c1", "value": "rye"}
+```
+
+The response is `{"candidate":"Rye"}` if that is the only distinct
+case-folded match, differs from the filter and fits the printable
+512-character limit. Otherwise the candidate is null. A stale revision
+returns 409. A non-text column or blank input returns 422. The lookup
+requires the same table access as previewing rows. It never calls the
+provider or changes the plan. Treat any returned spelling as private.
+The [offline replay](../evals/reports/text-review-2026-12-27/README.md)
+measures simulated acceptance separately from the original decisions.
 
 The [structured response](../src/mini_llm_analytics/table_planner.py) separates
 row counts from operations that require a target column. A nonnumeric
