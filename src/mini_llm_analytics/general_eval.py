@@ -160,15 +160,28 @@ def collect(
 ) -> Path:
     if prompt is not None and (context is None or prompt not in BUSINESS_PROMPTS):
         raise ValueError("Select a business-v1 context and a known prompt")
-    system = (
-        SYSTEM
-        if prompt is None
-        else BUSINESS_PROMPTS[prompt].read_text(encoding="utf-8").rstrip("\n")
-    )
-    planner = propose if prompt is None else partial(propose, system=system)
+    system = BUSINESS_PROMPTS[prompt].read_text(encoding="utf-8").rstrip("\n") if prompt else None
     trials, fingerprints = prepare(split, settings, context=context)
-    started = datetime.now(UTC)
     suite = f"business-v1-{context}" if context else "general"
+    return collect_trials(
+        settings, trials, fingerprints, suite=suite, split=split, system=system, rates=rates
+    )
+
+
+def collect_trials(
+    settings: Settings,
+    trials: list[Trial],
+    fingerprints: dict,
+    *,
+    suite: str,
+    split: Split,
+    system: str | None,
+    rates: tuple[float, float] | None = None,
+    extra_sources: tuple[str, ...] = (),
+) -> Path:
+    """Keep transport, error accounting and provenance identical across suites."""
+    planner = propose if system is None else partial(propose, system=system)
+    started = datetime.now(UTC)
     folder = RUNS / f"{started:%Y%m%dT%H%M%S%fZ}-{suite}-{split}"
     folder.mkdir(parents=True)
     metadata = {
@@ -185,7 +198,7 @@ def collect(
         else None,
         "python": platform.python_version(),
         "usd_per_million_input_output": rates,
-        "prompt_sha256": digest(system),
+        "prompt_sha256": digest(SYSTEM if system is None else system),
         "schema_sha256": digest(json.dumps(Decision.model_json_schema(), sort_keys=True)),
         "source_sha256": {
             name: digest(Path(__file__).with_name(name).read_text(encoding="utf-8"))
@@ -196,6 +209,7 @@ def collect(
                 "profiler.py",
                 "table_executor.py",
                 "schemas.py",
+                *extra_sources,
             )
         },
         **fingerprints,

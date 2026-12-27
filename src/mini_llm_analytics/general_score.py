@@ -234,15 +234,10 @@ def business_metrics(pairs: list[tuple[Prediction, dict]]) -> dict:
     }
 
 
-def replay(folder: Path) -> tuple[list[dict], dict]:
-    manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
-    context = manifest.get("context")
-    if "suite" in manifest or "context" in manifest:
-        if manifest.get("suite") != "business-v1" or context not in CONTEXTS:
-            raise ValueError("Invalid evaluation suite or context")
-    trials, fingerprints = prepare(
-        manifest["split"], Settings("http://127.0.0.1", "offline", ""), context=context
-    )
+def score_predictions(
+    folder: Path, manifest: dict, trials: list[Trial], fingerprints: dict
+) -> tuple[list[tuple[Prediction, dict]], str]:
+    """Validate a complete recorded run before sharing its results across reports."""
     if any(manifest.get(key) != expected for key, expected in fingerprints.items()):
         raise ValueError("Evaluation inputs have changed")
     raw = (folder / "predictions.jsonl").read_text(encoding="utf-8")
@@ -256,9 +251,22 @@ def replay(folder: Path) -> tuple[list[dict], dict]:
         if pred.estimated_usd != estimate_usd(usage, manifest["usd_per_million_input_output"]):
             raise ValueError("Inconsistent cost estimate")
         pairs.append((pred, score(trial, pred)))
+    return pairs, digest(raw)
+
+
+def replay(folder: Path) -> tuple[list[dict], dict]:
+    manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
+    context = manifest.get("context")
+    if "suite" in manifest or "context" in manifest:
+        if manifest.get("suite") != "business-v1" or context not in CONTEXTS:
+            raise ValueError("Invalid evaluation suite or context")
+    trials, fingerprints = prepare(
+        manifest["split"], Settings("http://127.0.0.1", "offline", ""), context=context
+    )
+    pairs, checksum = score_predictions(folder, manifest, trials, fingerprints)
     summary = {
         "split": manifest["split"],
-        "predictions_sha256": digest(raw),
+        "predictions_sha256": checksum,
         "overall": summarize(pairs),
         "by_profile": {
             name: summarize([(p, s) for p, s in pairs if p.table == name])
