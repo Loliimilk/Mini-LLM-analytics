@@ -159,6 +159,11 @@ dialog:has(> .filterForm)[open] {
   display: flex;
   gap: 7px;
 }
+.exact {
+  color: var(--muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
 .condition :is(select, input) {
   flex: 1;
   min-width: 0;

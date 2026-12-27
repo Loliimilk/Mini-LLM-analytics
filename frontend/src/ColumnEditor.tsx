@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Dialog } from "./Dialog";
+import { cellLabel } from "./analysis";
 import {
   ApiError,
   messageFor,
@@ -99,8 +100,8 @@ export function ColumnEditor({
               <tbody>
                 {preview.examples.map((example) => (
                   <tr key={example.number}>
-                    <td>{example.original}</td>
-                    <td>{example.interpreted}</td>
+                    <td>{cellLabel(example.original)}</td>
+                    <td>{cellLabel(example.interpreted)}</td>
                   </tr>
                 ))}
               </tbody>

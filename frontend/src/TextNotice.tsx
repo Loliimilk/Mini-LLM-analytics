@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { cellLabel } from "./analysis";
 import {
   getTextSpelling,
   messageFor,
@@ -81,7 +82,7 @@ export function TextNotice({
             </button>
             {candidate && (
               <button type="button" onClick={() => useLabel(candidate)}>
-                Use <bdi>{candidate}</bdi>
+                Use <bdi>{cellLabel(candidate)}</bdi>
               </button>
             )}
           </div>

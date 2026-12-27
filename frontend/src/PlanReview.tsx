@@ -2,6 +2,7 @@ import { useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { Filters, Grouping, Measure } from "./AnalysisControls";
 import {
+  cellLabel,
   columnName,
   filterLabel,
   fixedGroupColumn,
@@ -136,7 +137,7 @@ function CategoryNotice({
         <>
           No exact match. The table uses different capitalization.
           <button type="button" onClick={() => useLabel(check.candidate)}>
-            Use <bdi>{check.candidate}</bdi>
+            Use <bdi>{cellLabel(check.candidate)}</bdi>
           </button>
         </>
       ) : (

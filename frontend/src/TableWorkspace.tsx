@@ -30,7 +30,7 @@ import { HistoryButton } from "./HistoryDrawer";
 import { planKey, tableEntry, useHistory } from "./history";
 import { AnalysisControls } from "./AnalysisControls";
 import { AnalysisResult } from "./AnalysisResult";
-import { basePlan, titleFor } from "./analysis";
+import { basePlan, cellLabel, titleFor } from "./analysis";
 import a from "./analysis.module.css";
 
 const pageSize = 10;
@@ -150,9 +150,9 @@ function TableRows({
                 {row.cells.map((value, i) => (
                   <td key={i} data-kind={profile.columns[i]?.kind}>
                     {value === null ? (
-                      <em>Missing</em>
+                      <em>{cellLabel(value)}</em>
                     ) : (
-                      <bdi>{String(value)}</bdi>
+                      <bdi>{cellLabel(value)}</bdi>
                     )}
                   </td>
                 ))}

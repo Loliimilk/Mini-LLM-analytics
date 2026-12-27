@@ -1,14 +1,17 @@
 import { describe, expect, it } from "vitest";
 import {
+  cellLabel,
   conditionFor,
   displayValue,
   eligible,
+  filterLabel,
   fixedGroupColumn,
   groupFilters,
   modes,
   operators,
+  textLiteral,
 } from "./analysis";
-import type { Calculation, Column, Plan } from "./api";
+import type { Calculation, Column, Condition, Plan } from "./api";
 
 function column(kind: string): Column {
   return {
@@ -22,6 +25,62 @@ function column(kind: string): Column {
     inferred: kind,
   };
 }
+describe("exact value labels", () => {
+  function label(
+    kind: string,
+    operator: Condition["operator"],
+    value?: Condition["value"],
+  ) {
+    return filterLabel(
+      { columns: [column(kind)], readings: [], total_rows: 1, revision: "r" },
+      { column: "c1", operator, value },
+    );
+  }
+  it("distinguishes text from presence checks and leaves typed scalars unquoted", () => {
+    for (const word of ["missing", "present"] as const) {
+      expect(label("category", "eq", word)).toBe('value is "' + word + '"');
+      expect(
+        label("category", word === "missing" ? "is_missing" : "is_present"),
+      ).toBe("value is " + word);
+    }
+    expect(label("identifier", "eq", "001")).toBe('value is "001"');
+    expect(label("text", "eq", "false")).toBe('value is "false"');
+    expect(label("boolean", "eq", false)).toBe("value is false");
+    expect(label("year", "eq", 2024)).toBe("value is 2024");
+    expect(label("number", "gte", "0.00")).toBe("value ≥ 0.00");
+    expect(label("date", "lt", "2024-01-01")).toBe("value < 2024-01-01");
+  });
+
+  it("keeps literal markers, blanks and whitespace distinct even after HTML collapses spaces", () => {
+    const keys = [
+      null,
+      "Missing value",
+      "(Missing)",
+      "missing",
+      "Paid",
+      "Paid ",
+      " Paid",
+      "Paid  ",
+      "Paid␠",
+      "Paid\u00a0",
+      "Paid\\u00a0",
+      "Paid\t",
+      "Paid\\t",
+      "A B",
+      "A  B",
+      '"Paid␠"',
+    ];
+    const displayed = keys.map((v) => cellLabel(v).trim().replace(/\s+/g, " "));
+    expect(new Set(displayed).size).toBe(keys.length);
+    expect(cellLabel(null)).toBe("Missing value");
+    expect(cellLabel("A B")).toBe("A B");
+    expect(textLiteral(" Paid  ")).toBe('"␠Paid␠␠"');
+    expect(textLiteral('A "B"\nC')).toBe('"A \\"B\\"\\nC"');
+    expect(textLiteral("Paid␠")).toBe('"Paid\\u2420"');
+    expect(textLiteral("A\u00a0B")).toBe('"A\\u00a0B"');
+  });
+});
+
 describe("typed plans", () => {
   it("flags only exact filters on the value grouping column", () => {
     const plan: Plan = {

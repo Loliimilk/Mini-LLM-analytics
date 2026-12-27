@@ -11,6 +11,7 @@ import {
   type Session,
 } from "./api";
 import { Dialog } from "./Dialog";
+import { cellLabel } from "./analysis";
 import { Columns } from "./Source";
 import s from "./workspace.module.css";
 import f from "./files.module.css";
@@ -143,7 +144,7 @@ function UploadForm({ onOpen }: { onOpen: OpenTable }) {
                 {preview.rows.map((row) => (
                   <tr key={row.number}>
                     {row.cells.map((cell, i) => (
-                      <td key={i}>{cell == null ? "—" : String(cell)}</td>
+                      <td key={i}>{cellLabel(cell)}</td>
                     ))}
                   </tr>
                 ))}

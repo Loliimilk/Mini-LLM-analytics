@@ -44,14 +44,46 @@ export function operators(column: Column): Operator[] {
 export function columnName(profile: Profile, id: string) {
   return profile.columns.find((c) => c.id === id)!.name;
 }
+
+export function isTextColumn(column: Column) {
+  return ["text", "category", "identifier"].includes(column.kind);
+}
+
+export function hasMarkedSpaces(value: Cell) {
+  return typeof value === "string" && /(^ | $| {2,})/.test(value);
+}
+
+// Keep display escapes out of plans. Escape the space marker itself before inserting it.
+export function textLiteral(value: string) {
+  return JSON.stringify(value)
+    .replace(
+      /[^\S ]|␠/gu,
+      (c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"),
+    )
+    .replace(/ {2,}|(?<=^") | (?="$)/g, (spaces) => "␠".repeat(spaces.length));
+}
+
+export function cellLabel(value: Cell) {
+  if (value === null) return "Missing value";
+  if (typeof value !== "string") return String(value);
+  // Keep ordinary group names compact. Quote placeholders and escaped values.
+  const literal = textLiteral(value);
+  return /^(missing( value)?|\(missing\)|present)$/i.test(value) ||
+    literal !== '"' + value + '"'
+    ? literal
+    : value;
+}
+
 export function filterLabel(profile: Profile, filter: Condition) {
-  return [
-    columnName(profile, filter.column),
-    comparisons[filter.operator],
-    filter.value,
-  ]
-    .join(" ")
-    .trim();
+  const column = profile.columns.find((c) => c.id === filter.column)!;
+  const label = column.name + " " + comparisons[filter.operator];
+  if (filter.value == null) return label;
+  // Dates and exact decimals also travel as strings.
+  const value =
+    typeof filter.value === "string" && isTextColumn(column)
+      ? textLiteral(filter.value)
+      : filter.value;
+  return label + " " + value;
 }
 
 export function groupName(profile: Profile, by: NonNullable<Plan["group_by"]>) {

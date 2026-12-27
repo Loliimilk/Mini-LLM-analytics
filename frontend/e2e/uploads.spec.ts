@@ -243,7 +243,7 @@ test("vehicle log supports interactive group slices and compact mobile filters",
   await button(page, "001").click();
   await button(page, "Filter to this group").click();
   await expect(source(page).getByRole("row")).toHaveCount(3);
-  await button(page, "vehicle_id is 001").click();
+  await button(page, 'vehicle_id is "001"').click();
   await button(page, "+ Add filter").click();
   await page
     .getByLabel("Filter column", { exact: true })
@@ -273,6 +273,83 @@ test("vehicle log supports interactive group slices and compact mobile filters",
   ).toBe(true);
   await button(page, "Reset").click();
   await expect(source(page).getByRole("row")).toHaveCount(5);
+});
+
+test("exact status values and blank cells stay distinct through drill-down and history", async ({
+  page,
+}) => {
+  await activate(
+    page,
+    'status,amount\nmissing,10\n,90\n(Missing),20\nPaid,30\n"Paid ",40',
+    "orders.csv",
+  );
+  await measure(page, "Sum", "amount");
+  await button(page, "Group by").click();
+  await choose(page, "Column", "status");
+  await button(page, "Apply").click();
+  const groups = result(page).getByRole("table", { name: "Group results" });
+  const dialog = page.getByRole("dialog");
+  const group = (name: string) =>
+    groups.getByRole("button", { name, exact: true });
+  await expect(result(page).locator("circle")).toHaveCount(5);
+  for (const name of [
+    '"missing"',
+    "Missing value",
+    '"(Missing)"',
+    "Paid",
+    '"Paid␠"',
+  ])
+    await expect(group(name)).toHaveCount(1);
+
+  for (const [name, chip, value, total] of [
+    ['"missing"', 'status is "missing"', "missing", "10"],
+    ["Missing value", "status is missing", null, "90"],
+    ['"Paid␠"', 'status is "Paid␠"', "Paid ", "40"],
+  ] as const) {
+    await group(name).focus();
+    await expect(result(page).getByTitle(name, { exact: true })).toHaveText(
+      name,
+    );
+    await group(name).press("Enter");
+    await expect(dialog).toHaveAccessibleName(name);
+    if (value === "Paid ")
+      await expect(dialog).toContainText("Each ␠ marks one space.");
+    const request = page.waitForRequest("**/api/v1/query");
+    await button(page, "Filter to this group").click();
+    expect((await request).postDataJSON().filters).toEqual([
+      value === null
+        ? { column: "c1", operator: "is_missing" }
+        : { column: "c1", operator: "eq", value },
+    ]);
+    await expect(result(page).locator("strong").first()).toHaveText(total);
+    await expect(
+      source(page).getByRole("cell", { name, exact: true }),
+    ).toHaveCount(1);
+    await expect(button(page, chip)).toBeVisible();
+    if (value === "Paid ") {
+      await button(page, chip).click();
+      await expect(dialog.getByLabel("Filter value")).toHaveValue(value);
+      await expect(dialog).toContainText('Matches "Paid␠"');
+      await expect(dialog.locator('option[value="Paid "]')).toHaveAttribute(
+        "label",
+        name,
+      );
+      await page.keyboard.press("Escape");
+    }
+    await button(page, "Remove " + chip).click();
+    await expect(result(page).locator("circle")).toHaveCount(5);
+  }
+  await page.setViewportSize({ width: 320, height: 568 });
+  await button(page, "History").click();
+  for (const label of [
+    'status is "missing"',
+    "status is missing",
+    'status is "Paid␠"',
+  ])
+    await expect(dialog.getByText(label, { exact: true })).toHaveCount(1);
+  await dialog.getByText('status is "Paid␠"', { exact: true }).click();
+  await expect(button(page, 'status is "Paid␠"')).toBeVisible();
+  await expect(result(page).locator("strong").first()).toHaveText("40");
 });
 
 test("quantity totals stay unitless when a currency column is present", async ({
@@ -1595,14 +1672,14 @@ test("category spelling changes only on request and survives filter reordering",
   const dialog = page.getByRole("dialog");
   const use = button(page, "Use Unpaid");
   await expect(
-    dialog.getByText("status is unpaid", { exact: true }),
+    dialog.getByText('status is "unpaid"', { exact: true }),
   ).toBeVisible();
   expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
     true,
   );
   await use.click();
   await expect(
-    dialog.getByText("status is Unpaid", { exact: true }),
+    dialog.getByText('status is "Unpaid"', { exact: true }),
   ).toBeVisible();
   await expect(use).toHaveCount(0);
   await button(page, "Restore model proposal").click();
@@ -1665,7 +1742,9 @@ test("a local text lookup discloses one spelling only on demand and keeps it out
   expect(lookups).toEqual([]);
   await show.press("Enter");
   await expect(use).toBeVisible();
-  await expect(dialog.getByText("crop is rye", { exact: true })).toBeVisible();
+  await expect(
+    dialog.getByText('crop is "rye"', { exact: true }),
+  ).toBeVisible();
   expect(lookups).toEqual([
     {
       column: "c1",
@@ -1680,7 +1759,9 @@ test("a local text lookup discloses one spelling only on demand and keeps it out
   await expect(use).toHaveCount(0);
   await show.click();
   await use.click();
-  await expect(dialog.getByText("crop is Rye", { exact: true })).toBeVisible();
+  await expect(
+    dialog.getByText('crop is "Rye"', { exact: true }),
+  ).toBeVisible();
   await expect(dialog).toContainText("Edited locally");
   expect(counters).toEqual({ plans: 1, queries: 0 });
   await button(page, "Edit question").click();

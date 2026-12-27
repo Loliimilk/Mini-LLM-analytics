@@ -3,9 +3,11 @@ import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import { Donut } from "./Chart";
 import { Dialog } from "./Dialog";
 import {
+  cellLabel,
   displayValue,
   groupFilters,
   groupName,
+  hasMarkedSpaces,
   maxFilters,
   measures,
   modes,
@@ -30,10 +32,6 @@ const messages = {
   incompatible_units:
     "Units are missing or inconsistent. Filter to a single unit before calculating.",
 };
-
-function groupLabel(g: Group) {
-  return g.key === null ? "(Missing)" : String(g.key);
-}
 
 interface Props {
   plan: Plan;
@@ -92,6 +90,7 @@ export function AnalysisResult({ plan, result, profile, apply }: Props) {
     ? displayValue(active.value, unit)
     : displayValue(result.value, unit);
   const focusedRows = active?.matched_rows ?? matched_rows;
+  const focusedLabel = active ? cellLabel(active.key) : measure;
   const canFilter =
     filters.length + plan.filters.length <= maxFilters &&
     filters.every((f) => typeof f.value !== "string" || f.value.length <= 512);
@@ -111,7 +110,7 @@ export function AnalysisResult({ plan, result, profile, apply }: Props) {
               onHover={setActive}
             />
             <div>
-              <span>{active ? groupLabel(active) : measure}</span>
+              <span title={focusedLabel}>{focusedLabel}</span>
               <strong data-short={focusedTotal.length <= 7}>
                 {focusedTotal}
               </strong>
@@ -160,7 +159,7 @@ export function AnalysisResult({ plan, result, profile, apply }: Props) {
                         onBlur={() => setActive(undefined)}
                       >
                         {ring && <i style={{ background: palette[index] }} />}
-                        <bdi>{groupLabel(g)}</bdi>
+                        <bdi>{cellLabel(g.key)}</bdi>
                       </button>
                     </td>
                     {plan.operation !== "count_rows" && (
@@ -249,8 +248,14 @@ export function AnalysisResult({ plan, result, profile, apply }: Props) {
         )}
       </div>
       {detail && (
-        <Dialog title={groupLabel(detail)} close={() => setDetail(undefined)}>
+        <Dialog
+          title={cellLabel(detail.key)}
+          close={() => setDetail(undefined)}
+        >
           <p>{name}</p>
+          {hasMarkedSpaces(detail.key) && (
+            <p>Each ␠ marks one space. Spaces count when filtering.</p>
+          )}
           <h3>
             {measure}: {displayValue(detail.value, unit)}
           </h3>

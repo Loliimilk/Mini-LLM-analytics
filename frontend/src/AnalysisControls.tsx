@@ -10,13 +10,17 @@ import {
 } from "./api";
 import {
   basePlan,
+  cellLabel,
   filterLabel,
   comparisons,
   conditionFor,
   eligible,
+  hasMarkedSpaces,
+  isTextColumn,
   maxFilters,
   measures,
   operators,
+  textLiteral,
 } from "./analysis";
 import { Dialog } from "./Dialog";
 import s from "./workspace.module.css";
@@ -151,7 +155,7 @@ function FilterValue({
   const suggest =
     suggestValues &&
     draft.operator === "eq" &&
-    ["text", "category", "identifier"].includes(column.kind) &&
+    isTextColumn(column) &&
     column.distinct > 0 &&
     column.distinct <= 100;
   useEffect(() => {
@@ -212,7 +216,7 @@ function FilterValue({
       {suggest && (
         <datalist id={list}>
           {suggestions.map((value) => (
-            <option key={value} value={value} />
+            <option key={value} value={value} label={cellLabel(value)} />
           ))}
         </datalist>
       )}
@@ -333,6 +337,13 @@ export function Filters({
                   change={(input) => update(i, { ...r, input })}
                 />
               </div>
+              {isTextColumn(column) &&
+                r.operator === "eq" &&
+                hasMarkedSpaces(r.input) && (
+                  <small className={a.exact}>
+                    Matches {textLiteral(r.input)}. Each ␠ marks one space.
+                  </small>
+                )}
             </div>
           );
         })}
