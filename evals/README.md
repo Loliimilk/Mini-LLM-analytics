@@ -1,5 +1,10 @@
 # Sales planner evaluation
 
+For the general planner, see the [business questions](business-v1/README.md),
+[multi-table evaluation](general/README.md) and
+[local Qwen results](reports/general-2026-12-25/README.md).
+This page covers the separate fixed-schema sales planner.
+
 See the [original experiment](reports/2026-12-24/README.md) and the
 [extended planner run](reports/extension-2026-12-24/README.md) from 24 December 2026.
 

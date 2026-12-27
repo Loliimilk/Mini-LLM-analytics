@@ -4,7 +4,7 @@ Ask a question about a CSV or Excel file, review how the model interpreted it
 and check the rows behind the answer. **React** shows the plan. **FastAPI**
 validates it. **Python** calculates the result locally.
 
-[Guided demo](docs/walkthrough.md) · [Evaluation report](evals/reports/extension-2026-12-24/README.md) · [Python and browser checks](https://github.com/Loliimilk/Mini-LLM-analytics/actions/workflows/ci.yml)
+[Guided demo](docs/walkthrough.md) · [Multi-table evaluation](evals/reports/general-2026-12-25/README.md) · [CI](https://github.com/Loliimilk/Mini-LLM-analytics/actions/workflows/ci.yml)
 
 ## Try it without an API key
 
@@ -42,7 +42,49 @@ or [inspect a real Qwen proposal](docs/walkthrough.md#review-a-real-model-propos
 | Try a preset | Sales examples use handwritten plans on the active sales table. |
 | [Ask a model](docs/guide.md#ask-a-question-with-ai) | Approve the provider and shared inputs. Inspect the proposed operation and filters before execution. |
 
-## Where the model failed
+## Can a correct answer hide a mistake?
+
+**Yes.** Asked for the largest repair cost for accidents in 2023, local
+Qwen3.5 4B filtered by the year of sale. Both filters selected zero records.
+The [evaluation](evals/reports/general-2026-12-25/README.md) caught the error
+by checking the plan as well as the result and the source rows.
+
+| General planner | Fully correct | Correct plans | Correct results | Median | p95 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Development | 10/20 | 6/14 | 7/14 | 14.34 s | 28.37 s |
+| Check | 9/13 | 8/11 | 9/11 | 43.45 s | 161.83 s |
+
+The first score includes clarifications and refusals. Plans and results
+cover calculation requests only. The public check set contains three cases
+on renamed vehicle fields and ten on support tickets. Each split ran once
+with the same prompt and schema on a shared Windows machine. Latencies
+include retries. Cost is unknown.
+
+The original scorer penalized one equivalent date filter. A separate
+[post-hoc check](evals/reports/general-2026-12-25/README.md#check-split-review)
+would raise the check score to 10/13. The table keeps the original scores.
+
+### What changes when the user asks in plain English?
+
+On a [separate set of business questions](evals/business-v1/README.md),
+the [current prompt](evals/reports/business-v1-2026-12-27/README.md)
+helped Qwen3.5 4B solve 6 of 9 technical calculations with confirmed fields
+and **0 of 18** everyday versions. A [shorter prompt with an example](evals/reports/business-prompts-2026-12-27/README.md)
+raised that score to **13 of 18**. Across all 36 questions, wrong plans
+rose from 3 to 11. One would have counted the outstanding balance as sales
+tax. The candidate stays in the evaluation CLI.
+
+The app now offers local spelling corrections for category filters and
+flags exact filters that limit a breakdown to one group. Users review
+each change before running the calculation. These edits are scored separately.
+
+[Local checks and clarification](evals/reports/intent-review-2026-12-27/README.md)
+stopped all four wrong plans with nonempty results in each experimental
+development run. Correct calculations stayed unchanged. In a separate
+live test with the default prompt, just one of four clarified questions
+produced the right calculation. The manual controls remain available.
+
+### Earlier sales experiments
 
 In an [archived Qwen3.5 4B run](evals/reports/extension-2026-12-24/README.md),
 the model mapped **Books** to **Clothing**. Clothing is a valid category, so
@@ -97,7 +139,7 @@ generated Python without a sandbox and is excluded from the app.
 ## Verify the results
 
 ```sh
-uv run --locked pytest tests/test_evaluation.py -k replay
+uv run --locked pytest -k replay
 uv run --locked pytest --cov=mini_llm_analytics --cov-report=term-missing
 ```
 
@@ -105,7 +147,7 @@ The first command verifies the input files, reruns saved plans locally and
 re-scores all recorded answers. The second runs the Python suite.
 [Frontend checks](frontend/README.md#check-the-build) cover TypeScript,
 React and real browser workflows against the local API.
-The [evaluation guide](evals/README.md) explains how to collect
+The [evaluation guide](evals/general/README.md) explains how to collect
 fresh model responses and measure accuracy, latency, retries and token usage.
 
 [Setup and file formats](docs/guide.md) · [Python example](docs/guide.md#run-a-query-in-python) · [Source map](docs/guide.md#architecture-and-limits)

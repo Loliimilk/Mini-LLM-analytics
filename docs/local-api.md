@@ -74,7 +74,7 @@ a token, profile and nullable `sales_examples` map. Each subsequent table reques
 | `POST /table/preview` | Column ID, current revision and proposed reading | Distinct and missing counts and up to five nonblank original and interpreted values |
 | `PATCH /table` | One column edit | Updated profile with a new revision |
 | `GET /planner` | None | Availability and, when enabled, the host, model and loopback flag |
-| `POST /plan` | Approved question, labels and revision | Proposed plan for review or a nonnumeric decision |
+| `POST /plan` | Approved question, labels and revision | Proposed plan with local category checks or a nonnumeric decision |
 | `POST /sales/plan` | Approved question and revision for a sales session | Fixed-schema decision for review and request metrics |
 | `POST /query` | A [table plan](table-queries.md#build-a-plan) | Applied plan, counts, overall value, unit and groups |
 | `POST /rows?offset=0&limit=25` | The same plan | Matching rows in file order, up to 100 per request |
@@ -154,12 +154,75 @@ current revision. The service never attaches cell samples, lists of values,
 paths, filenames, revisions or session tokens. User-entered text can still
 contain private information. Review it before submission.
 
+An optional `focus` object records one explicit user choice on a general
+table. For example, when the user selects a cutoff, the reviewed question
+includes the sentence "Only include rows where due_date is before 2026-04-01."
+The API request also carries this local constraint.
+
+```json
+{"focus": {"kind": "cutoff", "column": "c3", "value": "2026-04-01"}}
+```
+
+The service sends the reviewed question to the model only after local
+checks pass. It never attaches the `focus` object to the provider payload.
+Each follow-up requires the current revision, provider, shared columns
+and a new explicit approval. The optional column ID must be shared.
+
+| Kind | Constraint on the returned plan |
+| --- | --- |
+| `measure` | Aggregate the selected numeric column. |
+| `identifier` | Count distinct values of the specified column. |
+| `rows` | Count rows. Omit column and value. |
+| `date_field` | Use the selected date or year for the period. |
+| `status` | Filter a category or text column by the exact value. |
+| `cutoff` | Use a date strictly before the ISO date in `value`. An inclusive end on the previous day is equivalent. |
+
+Only `status` and `cutoff` take a value. The latter requires an actual
+date column. Unknown, stale and incompatible choices fail locally.
+
+The [local checks](../src/mini_llm_analytics/intent_checks.py) can return a
+null plan with a `review_issue` code and the usual `status` and `reason`.
+The codes are `missing_measure`, `measure`, `date_field`, `cutoff`,
+`group_threshold`, `filter` and `identifier`. With zero attempts the
+decision was local, provider latency is zero and token counts are null.
+After a model request, a blocked proposal retains its timing and usage.
+The client never receives the blocked calculation as a runnable plan.
+
+These are narrow English checks on approved labels, types, explicit
+choices and selected phrases. They cover some common measures, time
+periods, grouped thresholds and filter mistakes. Aliases, unfamiliar
+terminology and compound questions can lead to incorrect or missed
+warnings. The [development report](../evals/reports/intent-review-2026-12-27/README.md)
+separates intercepted mistakes from successful follow-ups.
+
 The server binds the draft to the current revision, checks every reference
 against the selected subset and rejects incompatible operations and operands.
 It checks the session again after the model returns. A `review` response
 includes a plan for inspection and a null `reason`. The client can edit the
 plan locally before submitting it to `POST /query` and `POST /rows`. Both
 routes repeat the same validation used for manual calculations.
+
+The local API returns `category_checks` alongside the original `plan`.
+This array is empty for nonnumeric decisions and when all checked labels
+match exactly. Only equality filters on category columns qualify. Each
+check refers to a zero-based `index` in the original `plan.filters` array.
+For example, a proposal filtering for `unpaid` can produce this entry.
+
+```json
+{"index": 0, "status": "suggestion", "candidate": "Unpaid"}
+```
+
+| Status | Meaning | Candidate |
+| --- | --- | --- |
+| `suggestion` | Exactly one distinct spelling matches after Unicode case folding. | Exact local label |
+| `ambiguous` | Several spellings match. Review the intended value. | `null` |
+| `unmatched` | No matching label can be offered as a printable filter of up to 512 characters. | `null` |
+
+These checks use the whole column on the same table revision. They never
+send cell values or additional requests to the model. A candidate is private
+table data. Keep it local. To accept one, replace the original filter value
+in the reviewed plan before calling `POST /query`. Leave the filter unchanged
+to allow an empty result. Equality remains exact and case-sensitive.
 
 The [structured response](../src/mini_llm_analytics/table_planner.py) separates
 row counts from operations that require a target column. A nonnumeric
@@ -177,7 +240,7 @@ establish whether the model understood the question.
 
 For the sales sample or an upload opened with `profile=sales`, use
 `POST /sales/plan` with the same revision, host, model, approval and question
-fields. Omit `columns` and `row_definition`. The provider receives the question and a fixed sales
+fields. Omit `columns`, `row_definition` and `focus`. The provider receives the question and a fixed sales
 contract including the predefined categories and statuses. The response
 includes a `decision` and timing and token fields. The client maps a numeric
 decision to local column IDs for review and execution. A clarification,
@@ -210,4 +273,4 @@ expires. Expired entries are removed on the next session operation. Closing
 a tab alone does not release a table. Explicitly delete old sessions when
 switching files. Restarting the process discards all sessions.
 
-Run `uv run --locked pytest tests/test_api.py tests/test_table_planner.py` for the HTTP contract tests.
+Run `uv run --locked pytest tests/test_api.py tests/test_table_planner.py tests/test_category_checks.py` for the HTTP contract tests.

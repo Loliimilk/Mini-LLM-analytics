@@ -1,0 +1,7 @@
+invoice_id,client,issued_on,status,amount_usd
+INV-101,Alto,2026-03-02,Paid,420
+INV-102,Forma,2026-03-05,Unpaid,1280
+INV-103,North,2026-03-10,Paid,975
+INV-104,Alto,2026-03-12,Paid,650
+INV-105,Studio K,2026-03-16,Unpaid,860
+INV-106,Forma,2026-03-23,Paid,230

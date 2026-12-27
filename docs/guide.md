@@ -1,6 +1,6 @@
 # Running Mini-LLM Analytics
 
-[Project overview](../README.md) · [Guided demo](walkthrough.md) · [Evaluation guide](../evals/README.md)
+[Project overview](../README.md) · [Guided demo](walkthrough.md) · [Evaluation guide](../evals/general/README.md)
 
 ## Run locally
 
@@ -99,7 +99,24 @@ On a [general upload](../frontend/README.md#ask-about-an-upload), review the
 column labels or aliases, optional row definition and any fixed units you
 choose to share. Neither workflow attaches cell samples, filenames or computed
 totals. Keep private details out of your question and optional description.
-Each question starts from the entire table. Rephrase ambiguous questions in full.
+Each question starts from the entire table.
+
+When the app [asks for clarification](../frontend/README.md#clarify-a-question),
+choose a shared field or use **Review fields** to change what you share.
+For example, "How many distinct vehicles in 2024?" could refer to the
+sale year or the date of an accident. Choose one and review the added
+sentence before sending again. A local check can ask this question
+without contacting the provider. **Edit question** retains your sharing
+choices for the current table revision and provider. Verify the aliases
+and the complete question before each request.
+
+On a general upload, the review screen checks the model's category filters
+against the local table. If the proposed `unpaid` has only one matching
+spelling, choose **Use Unpaid** to change the draft. Check the revised
+filters before selecting **Run calculation**. **Restore model proposal**
+undoes local edits. When several spellings match, open **Filters** to enter
+the exact value. You can also keep the original spelling to check for an
+empty result. None of these actions sends another request to the model.
 
 The SDK can retry a transient failure once. The connection timeout is 5 seconds.
 The read timeout per attempt is 90 seconds locally and 30 seconds remotely.
@@ -271,6 +288,12 @@ recorded model outputs. Neither test sends a live request.
 
 ## Run a live evaluation
 
+For general tables, [collect and score each split](../evals/general/README.md#collect-new-decisions)
+separately. To check the [published decisions](../evals/reports/general-2026-12-25/README.md)
+offline, run `uv run --locked pytest tests/test_general_reports.py`.
+
+### Fixed-schema sales planner
+
 With the local model server running, use the commands below from the repository
 root. Each command creates a new run under `evals/runs/`. Inspect development
 errors and freeze the planner before using the check split.
@@ -299,7 +322,9 @@ a model, run `uv run --locked pytest tests/test_evaluation.py -k replay`.
 - [service.py](../src/mini_llm_analytics/service.py) routes numeric decisions to the local executor.
 - [executor.py](../src/mini_llm_analytics/executor.py) adapts the sales API to the shared executor.
 - [table_executor.py](../src/mini_llm_analytics/table_executor.py) validates typed filters, selects rows and calculates results.
-- [evaluation.py](../src/mini_llm_analytics/evaluation.py) measures and scores live answers.
+- [evaluation.py](../src/mini_llm_analytics/evaluation.py) measures fixed-schema sales answers.
+- [general_eval.py](../src/mini_llm_analytics/general_eval.py) records decisions by profile.
+- [general_score.py](../src/mini_llm_analytics/general_score.py) checks plans, answers and selected rows offline.
 - [table_planner.py](../src/mini_llm_analytics/table_planner.py) limits proposals to approved fields.
 - [App.tsx](../frontend/src/App.tsx) selects the sales or general workspace.
 
