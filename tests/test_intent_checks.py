@@ -45,13 +45,13 @@ def request_for(table, question, *, share=None, focus=None):
     return req
 
 
-def plan_for(table, operation="sum", column="c5", *filters, group=None):
+def plan_for(table, operation="sum", column="c5", *filters, group=None, interval="value"):
     return TablePlan(
         revision=table.revision,
         operation=operation,
         column=column,
         filters=[dict(column=k, operator=op, value=v) for k, op, v in filters],
-        group_by={"column": group} if group else None,
+        group_by={"column": group, "interval": interval} if group else None,
     )
 
 
@@ -142,6 +142,43 @@ def test_date_and_measure_are_both_required_even_when_their_order_changes(table)
             ("grouping", plan_for(table, "sum", "c5", *bounds)),
         ):
             assert review_issue(table, req, plan).code == code
+
+
+@pytest.mark.parametrize("cue", ["by year", "grouped by year", "per year", "for each year"])
+def test_year_breakdown_must_use_the_chosen_field_even_if_it_is_also_filtered(table, cue):
+    question = f"Count rows {cue}"
+    assert request_issue(table, request_for(table, question)).code == "date_field"
+    chosen = request_for(
+        table,
+        question + " Use opened_on for the time period.",
+        focus={"kind": "date_field", "column": "c2"},
+    )
+    assert request_issue(table, chosen) is None
+    for group, interval, issue in (
+        (None, "value", "grouping"),
+        ("c2", "value", "grouping"),
+        ("c3", "year", "date_field"),
+    ):
+        proposal = plan_for(
+            table, "count_rows", None, ("c2", "gte", "2024-01-01"), group=group, interval=interval
+        )
+        assert review_issue(table, chosen, proposal).code == issue
+    # Even without a follow-up, grouping a date by day is not an annual breakdown.
+    single = request_for(table, question, share={"c2": "event"})
+    assert review_issue(table, single, plan_for(table, "count_rows", None, group="c2"))
+    annual = plan_for(table, "count_rows", None, group="c2", interval="year")
+    assert review_issue(table, single, annual) is None
+    assert review_issue(table, chosen, annual) is None
+
+
+def test_annual_breakdown_cannot_hide_a_second_dimension(table):
+    request = request_for(
+        table,
+        "Count rows by year for each account? Use opened_on for the time period.",
+        focus={"kind": "date_field", "column": "c2"},
+    )
+    annual = plan_for(table, "count_rows", None, group="c2", interval="year")
+    assert review_issue(table, request, annual).code == "grouping"
 
 
 def test_a_choice_cannot_turn_a_hidden_measure_into_a_different_fact(table):

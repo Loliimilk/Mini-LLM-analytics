@@ -54,6 +54,13 @@ _GROUP_LIMIT = re.compile(
     r"\s*(?:is |are )?(?:[<>]|(?:exceeds?|above|below|over|under|at least|at most|"
     r"more than|less than|greater than)\b)"
 )
+_GROUP_CUE = r"\b(?:per|(?:for|did|does|has|had) each|grouped by)\s+"
+# The review form can append a clarification to an unpunctuated question.
+_GROUP_END = (
+    r"(?=$|[?.,!]| +(?:in|for|with|where|during|before|after|converted|have|record|"
+    r"use|count|only include)\b)"
+)
+_BY_YEAR = re.compile(rf"(?:{_GROUP_CUE}|\bby\s+)year(?:{_GROUP_END}|(?= +of\b))", re.I)
 _PERIOD = re.compile(
     r"\b(?:in|during|from|through|before|after|since|between|until|year|on)\s+"
     r"(?:(?:the )?start of )?(?:\d{4}\b|january|february|march|april|may\b|june|july|"
@@ -86,7 +93,8 @@ def _dates(table: TableProfile, request: PlanRequest) -> set[str] | None:
     """Return possible time fields for a named period, or None without a period."""
     if selected := request.choice("cutoff", "date_field"):
         return {selected.column}
-    if not _PERIOD.search(request.question.casefold()):
+    question = request.question.casefold()
+    if not (_PERIOD.search(question) or _BY_YEAR.search(question)):
         return None
     dates = _fields(table, request, "year", "date")
     words = _words(request.question)
@@ -186,17 +194,15 @@ def _missing_feature(request: PlanRequest, plan: TablePlan) -> bool:
 
 def _breakdown_mismatch(request: PlanRequest, plan: TablePlan) -> bool:
     """Do not silently substitute another dimension for a named breakdown."""
-    cue = r"\b(?:per|(?:for|did|does|has|had) each|grouped by)\s+"
-    end = r"(?=$|[?.,!]| +(?:in|for|with|where|during|before|after|converted|have|record)\b)"
-    if re.search(cue + "year" + end, request.question, re.IGNORECASE):
-        return not plan.group_by or plan.group_by.interval != "year"
+    # _time_issue checks the annual breakdown. Other dimensions still need review.
+    question = _BY_YEAR.sub(" ", request.question)
     for field in request.columns:
-        pattern = cue + re.escape(field.label.strip()) + end
-        if re.search(pattern, request.question, re.IGNORECASE):
+        pattern = _GROUP_CUE + re.escape(field.label.strip()) + _GROUP_END
+        if re.search(pattern, question, re.IGNORECASE):
             return not plan.group_by or plan.group_by.column != field.id
     # "Average per item" can describe a row unit instead of a grouping column.
     # Only use a definition the owner explicitly shared. Never inspect hidden headers.
-    unknown = re.search(cue + r"([\w-]+)" + end, request.question, re.IGNORECASE)
+    unknown = re.search(_GROUP_CUE + r"([\w-]+)" + _GROUP_END, question, re.IGNORECASE)
     if not unknown:
         return False
     unit = re.escape(unknown[1])
@@ -363,6 +369,16 @@ def _time_issue(table: TableProfile, request: PlanRequest, plan: TablePlan) -> R
     dates = _dates(table, request)
     if dates is None:
         return None
+    if _BY_YEAR.search(q):
+        group = plan.group_by
+        if not group:
+            return _GROUPING
+        if group.column not in dates:
+            return _DATE
+        # A year is already the group key. Only a full date requires extraction.
+        interval = "value" if group.column in _fields(table, request, "year") else "year"
+        if group.interval != interval:
+            return _GROUPING
     predicates = [f for f in plan.filters if f.column in dates and f.value is not None]
     year = _YEAR.search(q)
     if year and len(re.findall(r"\b\d{4}\b", q)) == 1:

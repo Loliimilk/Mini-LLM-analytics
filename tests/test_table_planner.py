@@ -171,6 +171,55 @@ async def test_local_questions_skip_model_but_still_enforce_approval(
     assert reply["attempts"] == 0 and reply["input_tokens"] is None and not calls
 
 
+async def open_general(client, name):
+    response = await client.post(
+        PREFIX + "/tables?format=csv",
+        content=Path(f"evals/general/{name}.csv").read_bytes(),
+        headers={"Content-Type": "application/octet-stream"},
+    )
+    assert response.status_code == 201
+    table = response.json()
+    client.headers["Authorization"] = "Bearer " + table["token"]
+    return table["profile"]["revision"]
+
+
+@pytest.mark.parametrize(
+    "column,label,interval,expected",
+    [
+        ("c2", "sale_year", "value", {2022: 1, 2024: 2}),
+        ("c3", "accident_date", "year", {2024: 2, 2025: 1}),
+    ],
+)
+async def test_year_breakdown_respects_the_selected_event(case, column, label, interval, expected):
+    client, body, calls, replies = case
+    body.update(
+        revision=await open_general(client, "vehicles"),
+        question="How many distinct vehicles grouped by year?",
+        columns=[
+            {"id": "c1", "label": "vehicle_id"},
+            {"id": "c2", "label": "sale_year"},
+            {"id": "c3", "label": "accident_date"},
+        ],
+    )
+    step = (await client.post(PREFIX + "/plan", json=body)).json()
+    assert step["review_issue"] == "date_field" and step["plan"] is None and not calls
+    body["question"] += f" Use {label} for the time period."
+    body["focus"] = {"kind": "date_field", "column": column}
+    decision = {
+        "operation": "count_distinct",
+        "column": "c1",
+        "filters": [],
+        "group_by": {"column": column, "interval": interval},
+    }
+    replies.append(decision)
+    review = (await client.post(PREFIX + "/plan", json=body)).json()
+    assert review["status"] == "review"
+    assert review["plan"] == {**decision, "revision": body["revision"]}
+    result = (await client.post(PREFIX + "/query", json=review["plan"])).json()
+    assert {g["key"]: g["value"] for g in result["groups"]} == expected
+    assert len(calls) == 1
+
+
 @pytest.mark.parametrize(
     "focus",
     [
