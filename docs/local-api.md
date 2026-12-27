@@ -106,6 +106,12 @@ profile intact. If two edits use the same revision, only one can succeed.
 A request already running can finish on the earlier snapshot. Check the
 response revision against the active profile before rendering a result.
 
+After a temporary failure of `POST /query`, the client can submit the same
+plan again on the current revision. This repeats the local calculation
+without another `POST /plan` or provider call. On HTTP 409, fetch the
+profile with `GET /table` and rebuild the plan. Replacing the revision
+on the old plan could apply its rules to columns with different meanings.
+
 Decimals are JSON strings to preserve precision. Counts and years are integers.
 Dates use ISO format. Missing cells are null. Each row has a one-based
 `number` after the header, typed `cells` in profile order and a `contributes`
@@ -224,8 +230,26 @@ Use manual filters for limits that should stay on the local machine.
 
 The [local checks](../src/mini_llm_analytics/intent_checks.py) can return a
 null plan with a `review_issue` code and the usual `status` and `reason`.
-The codes are `missing_measure`, `measure`, `date_field`, `cutoff`,
+The codes are `missing_measure`, `measure`, `date_field`, `date_order`, `no_shared_date`, `cutoff`,
 `status`, `grouping`, `threshold`, `operation`, `group_threshold`, `filter` and `identifier`.
+
+For a recognized time period the local check distinguishes three situations.
+
+| `review_issue` | What to do |
+| --- | --- |
+| `date_field` | Choose between eligible events or check that the proposal used the intended event. |
+| `no_shared_date` | No shared column is typed as a date or year. Review the shared fields or correct a reading. The broader `reason` is `date_field`. |
+| `date_order` | A shared, unconfirmed text column admits two different date orders. Preview the values locally and confirm a format before asking again. |
+
+The date-order hint only runs when no eligible time field is shared.
+All nonblank strings in a candidate column must fit both day/month/year
+and month/day/year, with at least one difference. This check neither
+converts values nor attaches them to a model request.
+
+For a yearly breakdown, a `year` column uses `interval: "value"` and a
+`date` column uses `interval: "year"`. Filtering the selected event while
+grouping a different one does not satisfy the clarification.
+
 A cutoff for overdue rows can leave the status unresolved. When a shared
 status field is available, the app can ask which exact value to use.
 The `grouping` check covers explicit breakdowns such as "per branch"

@@ -68,6 +68,12 @@ including averages. Negative values and all-zero series use a table.
 Groups and source rows have independent pages. See the
 [calculation rules](../docs/table-queries.md) for limits and unit handling.
 
+If a calculation is interrupted, the previous result stays visible and
+the failed attempt stays out of **History**. **Retry calculation** runs
+the same plan locally without asking the model again. **Reset** clears
+the displayed result and pending retry. If the table changed, choose
+**Refresh table** and rebuild the calculation from the new overview.
+
 ## Ask about an upload
 
 Question planning is off by default. Configure a provider with structured
@@ -138,6 +144,18 @@ The next review shows the exact sentence added to the question. The field
 binding stays in the local API. The sentence, including any value you type,
 goes into the reviewed model request. Nothing is resubmitted until you
 choose **Send to model**.
+
+For **How many distinct vehicles grouped by year?** on the
+[vehicle log](../evals/general/vehicles.csv), check the event before running.
+Grouping `sale_year` directly gives one vehicle in 2022 and two in 2024.
+Grouping `accident_date` by **Year** gives two in 2024 and one in 2025.
+
+If no date or year is shared, use **Review fields** to select one.
+If a date column was read as text, open **Review columns** from the
+clarification. In the [mixed example](../evals/general/mixed.csv),
+`03/04/2024` could mean March 4 or April 3. Preview both formats and
+choose the one specified by the source. Saving clears the previous
+draft. Enter your question again and review the fields before sending.
 
 For example, **What is the total in 2024?** can require two choices.
 Choose the date field first. If the app also asks for a measure, choose
