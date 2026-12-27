@@ -110,6 +110,18 @@ without contacting the provider. **Edit question** retains your sharing
 choices for the current table revision and provider. Verify the aliases
 and the complete question before each request.
 
+Some questions need more than one choice. On the [rental log](../evals/followup-v1/rentals.csv),
+ask **What is the total per branch in 2025?** Share all six fields.
+Choose `start_date` for the period and `used_days` for the measure.
+Review each added sentence. The app keeps the date when you select
+the measure. Editing the original question clears those choices.
+
+Check any proposed plan before running it. It should sum `used_days` by
+`branch` for rentals starting in 2025. Verify South **5** and North **1**
+from rows 2, 3, 4 and 6. If the model declines, you can reproduce the
+same result manually with **Measure**, **Group by** and **Filters**.
+Using `due_date` instead would give South **4** and North **8**.
+
 On a general upload, the review screen checks the model's category filters
 against the local table. If the proposed `unpaid` has only one matching
 spelling, choose **Use Unpaid** to change the draft. Check the revised

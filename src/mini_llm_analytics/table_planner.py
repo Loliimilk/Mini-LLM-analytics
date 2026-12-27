@@ -3,7 +3,7 @@
 import json
 from datetime import date
 from time import perf_counter
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -95,6 +95,14 @@ class ReviewFocus(Strict):
     column: ColumnId | None = None
     value: FilterText | None = None
 
+    @property
+    def dimension(self) -> str:
+        if self.kind in {"measure", "identifier", "rows"}:
+            return "metric"
+        if self.kind in {"date_field", "cutoff"}:
+            return "time"
+        return "status"
+
     def check(self, shared: dict[str, str]) -> None:
         if self.kind == "rows":
             if self.column is not None or self.value is not None:
@@ -126,7 +134,18 @@ class ReviewFocus(Strict):
 class PlanRequest(QuestionRequest):
     columns: list[SharedColumn] = Field(min_length=1, max_length=64)
     row_definition: str | None = Field(default=None, min_length=1, max_length=240)
-    focus: ReviewFocus | None = None
+    focus: ReviewFocus | Annotated[list[ReviewFocus], Field(min_length=2, max_length=3)] | None = (
+        None
+    )
+
+    @property
+    def choices(self) -> tuple[ReviewFocus, ...]:
+        if isinstance(self.focus, list):
+            return tuple(self.focus)
+        return (self.focus,) if self.focus else ()
+
+    def choice(self, *kinds: str) -> ReviewFocus | None:
+        return next((c for c in self.choices if c.kind in kinds), None)
 
     @field_validator("row_definition", "question")
     @classmethod
@@ -197,7 +216,11 @@ def model_input(table: TableProfile, request: PlanRequest) -> dict:
     ):
         raise PlannerError("invalid_request")
     if request.focus:
-        request.focus.check({key: columns[key].reading.kind for key in shared})
+        kinds = {key: columns[key].reading.kind for key in shared}
+        if len({c.dimension for c in request.choices}) != len(request.choices):
+            raise PlannerError("invalid_request")
+        for choice in request.choices:
+            choice.check(kinds)
     fields = []
     for field in request.columns:
         column = columns[field.id]

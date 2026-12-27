@@ -121,6 +121,71 @@ def test_dates_hidden_available_or_ambiguous(table):
         assert review_issue(table, chosen, plan).code == "date_field"
 
 
+def test_date_and_measure_are_both_required_even_when_their_order_changes(table):
+    question = "What is the total per account in 2025?"
+    date = {"kind": "date_field", "column": "c2"}
+    measure = {"kind": "measure", "column": "c5"}
+    assert request_issue(table, request_for(table, question)).code == "date_field"
+    assert request_issue(table, request_for(table, question, focus=date)).code == "measure"
+    assert request_issue(table, request_for(table, question, focus=measure)).code == "date_field"
+    for pair in ([date, measure], [measure, date]):
+        req = request_for(table, question, focus=pair)
+        assert request_issue(table, req) is None
+        bounds = [("c2", "gte", "2025-01-01"), ("c2", "lt", "2026-01-01")]
+        good = plan_for(table, "sum", "c5", *bounds, group="c1")
+        assert review_issue(table, req, good) is None
+        wrong_dates = [("c3", op, value) for _, op, value in bounds]
+        for code, plan in (
+            ("date_field", plan_for(table, "sum", "c5", *wrong_dates, group="c1")),
+            ("measure", plan_for(table, "sum", "c4", *bounds, group="c1")),
+        ):
+            assert review_issue(table, req, plan).code == code
+
+
+def test_a_choice_cannot_turn_a_hidden_measure_into_a_different_fact(table):
+    hidden = request_for(
+        table,
+        "What is the average per account in 2025?",
+        share={"c1": "account", "c2": "start_date"},
+        focus={"kind": "date_field", "column": "c2"},
+    )
+    assert request_issue(table, hidden).code == "missing_measure"
+    tax = request_for(table, "Total tax?", focus={"kind": "measure", "column": "c4"})
+    assert request_issue(table, tax).code == "missing_measure"
+
+
+def test_status_is_not_a_cutoff_and_a_cutoff_does_not_define_status(table):
+    share = {"c2": "deadline", "c6": "payment_status"}
+    question = "Count overdue rows."
+    date = {"kind": "cutoff", "column": "c2", "value": "2025-03-01"}
+    status = {"kind": "status", "column": "c6", "value": "Open"}
+    req = request_for(table, question, share=share, focus=status)
+    assert request_issue(table, req).code == "cutoff"
+    req = request_for(table, question, share=share, focus=date)
+    assert request_issue(table, req).code == "status"
+    unrelated = request_for(
+        table,
+        question,
+        share={**share, "c1": "branch"},
+        focus=[date, {"kind": "status", "column": "c1", "value": "Blue"}],
+    )
+    assert request_issue(table, unrelated).code == "status"
+    req = request_for(table, question, share=share, focus=[date, status])
+    assert request_issue(table, req) is None
+    bounds = ("c2", "lte", "2025-02-28")
+    exact = ("c6", "eq", "Open")
+    plan = plan_for(table, "count_rows", None, bounds, exact)
+    assert review_issue(table, req, plan) is None
+    conflict = plan_for(table, "count_rows", None, bounds, exact, ("c2", "lt", "2025-02-10"))
+    assert review_issue(table, req, conflict).code == "cutoff"
+    named = request_for(table, "Count overdue rows with status Open.", share=share, focus=date)
+    assert request_issue(table, named) is None
+    assert review_issue(table, named, plan) is None
+    for filters in ([bounds], [bounds, ("c6", "eq", "Closed")]):
+        wrong = plan_for(table, "count_rows", None, *filters)
+        assert review_issue(table, named, wrong).code == "filter"
+
+
 def test_review_does_not_confuse_a_total_column_with_a_group_threshold(table):
     req = request_for(
         table, "Sum duration where total > 10", share={"c4": "duration", "c5": "total"}

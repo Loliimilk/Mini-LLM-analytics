@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+from pathlib import Path
 from threading import Event
 
 import httpx
@@ -189,6 +190,92 @@ async def test_invalid_or_unshared_clarification_never_leaves_service(case, focu
     response = await client.post(PREFIX + "/plan", json={**body, "focus": focus})
     assert response.status_code == 422
     assert not calls
+
+
+async def test_multiple_clarifications_keep_all_approvals_local_until_the_last_choice(provider):
+    calls, replies = provider
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=create_app(REMOTE)), base_url="http://127.0.0.1"
+    ) as client:
+        opened = await client.post(
+            PREFIX + "/tables?format=csv",
+            content=Path("evals/followup-v1/rentals.csv").read_bytes(),
+            headers={"Content-Type": "application/octet-stream"},
+        )
+        table = opened.json()
+        client.headers["Authorization"] = "Bearer " + table["token"]
+        body = {
+            "revision": table["profile"]["revision"],
+            "approved": True,
+            "model": REMOTE.model,
+            "host": REMOTE.host,
+            "question": "What is the total per branch for overdue rentals?",
+            "columns": [
+                {"id": c["id"], "label": c["name"]}
+                for c in table["profile"]["columns"]
+                if c["id"] != "c2"
+            ],
+        }
+        cutoff = {"kind": "cutoff", "column": "c3", "value": "2025-01-06"}
+        status = {"kind": "status", "column": "c4", "value": "Open"}
+        measure = {"kind": "measure", "column": "c6"}
+        for expected, focus, detail in (
+            ("cutoff", cutoff, "Only include rows where due_date is before 2025-01-06."),
+            ("status", [cutoff, status], 'Only include rows where status is "Open".'),
+            ("measure", [cutoff, status, measure], "Use used_days as the measure."),
+        ):
+            step = (await client.post(PREFIX + "/plan", json=body)).json()
+            assert step["status"] == "clarify" and step["review_issue"] == expected
+            assert step["attempts"] == 0 and not calls
+            body["focus"] = focus
+            body["question"] += " " + detail
+
+        for invalid in (
+            {"approved": False},
+            {"columns": [c for c in body["columns"] if c["id"] != "c3"]},
+            {"focus": [cutoff, {"kind": "date_field", "column": "c3"}]},
+            {"focus": [measure, {"kind": "rows"}]},
+            {"focus": [status, status]},
+            {"focus": [cutoff, status, measure, measure]},
+            {"focus": [measure]},
+            {"focus": []},
+            {"focus": [measure, {"kind": "status", "column": "c3", "value": "Open"}]},
+        ):
+            response = await client.post(PREFIX + "/plan", json={**body, **invalid})
+            assert response.status_code == 422 and not calls
+
+        date_filter = {"column": "c3", "operator": "lt", "value": "2025-01-06"}
+        status_filter = {"column": "c4", "operator": "eq", "value": "Open"}
+        good = {
+            "operation": "sum",
+            "column": "c6",
+            "filters": [date_filter, status_filter],
+            "group_by": {"column": "c1", "interval": "value"},
+        }
+        for change, code in (
+            ({"filters": [status_filter]}, "cutoff"),
+            ({"filters": [{**date_filter, "operator": "lte"}, status_filter]}, "cutoff"),
+            ({"filters": [date_filter]}, "filter"),
+            ({"column": "c5"}, "measure"),
+        ):
+            replies.append({**good, **change})
+            answer = (await client.post(PREFIX + "/plan", json=body)).json()
+            assert answer["attempts"] == 1 and answer["review_issue"] == code
+            assert answer["plan"] is None
+
+        replies.append(good)
+        final = (await client.post(PREFIX + "/plan", json=body)).json()
+        assert final["status"] == "review"
+        assert len(calls) == 5
+        for call in calls:
+            payload = json.loads(json.loads(call.content)["messages"][1]["content"])
+            assert set(payload) == {"question", "columns"}
+            assert payload["question"] == body["question"]
+            assert all(s not in call.content.decode() for s in ("start_date", "South", "North"))
+        result = (await client.post(PREFIX + "/query", json=final["plan"])).json()
+        assert {g["key"]: g["value"] for g in result["groups"]} == {"North": "4", "South": "2"}
+        rows = (await client.post(PREFIX + "/rows", json=final["plan"])).json()
+        assert [r["number"] for r in rows["rows"]] == [2, 5]
 
 
 async def test_post_model_mismatch_preserves_usage_and_never_returns_a_runnable_plan(case):

@@ -12,10 +12,17 @@ from typing import Literal, NamedTuple
 from mini_llm_analytics.profiler import TableProfile
 from mini_llm_analytics.schemas import TablePlan
 from mini_llm_analytics.sessions import StaleRevision
-from mini_llm_analytics.table_planner import PlanRequest, Reason
+from mini_llm_analytics.table_planner import PlanRequest, Reason, ReviewFocus
 
 IssueCode = Literal[
-    "missing_measure", "measure", "date_field", "cutoff", "group_threshold", "filter", "identifier"
+    "missing_measure",
+    "measure",
+    "date_field",
+    "cutoff",
+    "group_threshold",
+    "filter",
+    "identifier",
+    "status",
 ]
 
 
@@ -28,6 +35,7 @@ class ReviewIssue(NamedTuple):
 _MEASURE = ReviewIssue("measure", "clarify", "scope")
 _DATE = ReviewIssue("date_field", "clarify", "date_field")
 _CUTOFF = ReviewIssue("cutoff", "clarify", "scope")
+_STATUS = ReviewIssue("status", "clarify", "scope")
 _FILTER = ReviewIssue("filter", "clarify", "scope")
 _IDENTIFIER = ReviewIssue("identifier", "clarify", "identifier")
 _NUMERIC = {"sum", "average", "min", "max"}
@@ -69,8 +77,8 @@ def _fields(table: TableProfile, request: PlanRequest, *kinds: str) -> dict[str,
 
 def _dates(table: TableProfile, request: PlanRequest) -> set[str] | None:
     """Return possible time fields for a named period, or None without a period."""
-    if request.focus and request.focus.kind in {"cutoff", "date_field"}:
-        return {request.focus.column}
+    if selected := request.choice("cutoff", "date_field"):
+        return {selected.column}
     if not _PERIOD.search(request.question.casefold()):
         return None
     dates = _fields(table, request, "year", "date")
@@ -85,11 +93,9 @@ def _dates(table: TableProfile, request: PlanRequest) -> set[str] | None:
 def _measure(table: TableProfile, request: PlanRequest) -> set[str] | None:
     """Match named numeric fields using reviewed aliases, without inspecting the cells."""
     question = request.question.casefold()
-    if request.focus and request.focus.kind in {"identifier", "rows"}:
+    if request.choice("identifier", "rows"):
         return None
-    if re.search(r"\b(?:how many|count|number of)\b", question) and not (
-        request.focus and request.focus.kind == "measure"
-    ):
+    if re.search(r"\b(?:how many|count|number of)\b", question) and not request.choice("measure"):
         return None
     numbers = _fields(table, request, "number")
     fact = _FACT.search(question)
@@ -109,8 +115,10 @@ def _measure(table: TableProfile, request: PlanRequest) -> set[str] | None:
         }
         if not numbers:
             return set()
-    if request.focus and request.focus.kind == "measure":
-        return {request.focus.column} & numbers.keys()
+    if selected := request.choice("measure"):
+        return {selected.column} & numbers.keys()
+    if not numbers and re.search(r"\b(?:sum|average|mean|minimum|maximum)\b", question):
+        return set()
     if not _NUMERIC_CUE.search(question) and not fact:
         return None
     # A field named in a condition is not necessarily the requested measure.
@@ -125,6 +133,19 @@ def _measure(table: TableProfile, request: PlanRequest) -> set[str] | None:
 _NUMERIC_CUE = re.compile(
     r"\b(?:sum|total|average|mean|minimum|maximum|smallest|largest|lowest|highest|how much)\b"
 )
+_NAMED_STATUS = re.compile(
+    r"""\b(?:status (?:is|equals)|with status)\s+["']?([\w-]+)["']?(?=[.?!,]|$)""",
+    re.IGNORECASE,
+)
+
+
+def _status_fields(table: TableProfile, request: PlanRequest) -> set[str]:
+    """Only recognize an explicit status label among the approved descriptors."""
+    return {
+        key
+        for key, words in _fields(table, request, "category", "text").items()
+        if "status" in words
+    }
 
 
 def request_issue(table: TableProfile, request: PlanRequest) -> ReviewIssue | None:
@@ -140,11 +161,24 @@ def request_issue(table: TableProfile, request: PlanRequest) -> ReviewIssue | No
     if re.search(r"\b(?:past due|overdue|already late|already passed)\b", q):
         context = q + " " + (request.row_definition or "").casefold()
         if not (
-            (request.focus and request.focus.kind in {"cutoff", "status"})
+            request.choice("cutoff")
             or _PERIOD.search(context)
             or re.search(r"\bstatus (?:is|equals) (?:['\"])?(?:past due|overdue|late)\b", context)
         ):
             return _CUTOFF
+        fields = _status_fields(table, request)
+        if request.choice("cutoff") and fields:
+            status = request.choice("status")
+            if status and status.column not in fields:
+                return _STATUS
+            if (
+                not status
+                and not _NAMED_STATUS.search(request.question)
+                and not re.search(
+                    r"\b(?:all statuses|any status|paid|unpaid|open|closed)\b", context
+                )
+            ):
+                return _STATUS
     dates = _dates(table, request)
     if dates is not None and len(dates) != 1:
         return _DATE
@@ -153,10 +187,7 @@ def request_issue(table: TableProfile, request: PlanRequest) -> ReviewIssue | No
     return None
 
 
-def _focus_issue(request: PlanRequest, plan: TablePlan) -> ReviewIssue | None:
-    focus = request.focus
-    if not focus:
-        return None
+def _focus_issue(focus: ReviewFocus, plan: TablePlan) -> ReviewIssue | None:
     if focus.kind == "measure" and (plan.operation not in _NUMERIC or plan.column != focus.column):
         return _MEASURE
     if focus.kind == "rows" and plan.operation != "count_rows":
@@ -171,11 +202,13 @@ def _focus_issue(request: PlanRequest, plan: TablePlan) -> ReviewIssue | None:
             return _FILTER
     if focus.kind == "cutoff":
         end = date.fromisoformat(focus.value).toordinal()
-        for f in plan.filters:
-            if f.column == focus.column and f.operator in {"lt", "lte"}:
-                if date.fromisoformat(f.value).toordinal() + (f.operator == "lte") == end:
-                    return None
-        return _CUTOFF
+        bounds = {
+            date.fromisoformat(f.value).toordinal() + (f.operator == "lte")
+            for f in plan.filters
+            if f.column == focus.column and f.operator in {"lt", "lte"}
+        }
+        if bounds != {end}:
+            return _CUTOFF
     return None
 
 
@@ -217,12 +250,29 @@ def review_issue(table: TableProfile, request: PlanRequest, plan: TablePlan) -> 
     """Check a validated proposal. Exact user choices take priority over word cues."""
     if table.revision != request.revision or table.revision != plan.revision:
         raise StaleRevision
-    issue = _focus_issue(request, plan) or _time_issue(table, request, plan)
+    for choice in request.choices:
+        if issue := _focus_issue(choice, plan):
+            return issue
+    issue = _time_issue(table, request, plan)
     if issue:
         return issue
     q = request.question.casefold()
 
-    if not request.focus or request.focus.kind not in {"rows", "identifier"}:
+    # A date alone must not silently drop a status explicitly named in the question.
+    if request.choice("cutoff") and not request.choice("status"):
+        named = _NAMED_STATUS.search(request.question)
+        fields = _status_fields(table, request)
+        if (
+            named
+            and fields
+            and not any(
+                f.column in fields and f.operator == "eq" and f.value == named[1]
+                for f in plan.filters
+            )
+        ):
+            return _FILTER
+
+    if not request.choice("rows", "identifier"):
         if re.search(r"\b(?:distinct|unique|how many different)\b", q):
             if plan.operation != "count_distinct":
                 return _IDENTIFIER
@@ -248,11 +298,12 @@ def review_issue(table: TableProfile, request: PlanRequest, plan: TablePlan) -> 
 
     if plan.group_by:
         key = plan.group_by.column
+        status = request.choice("status")
         label = next(f.label for f in request.columns if f.id == key).casefold()
         if any(
             f.column == key and f.operator == "eq" and str(f.value).casefold() == label
             for f in plan.filters
-        ) and not (request.focus and request.focus.kind == "status"):
+        ) and not (status and status.column == key):
             if f'"{label}"' not in q and f"'{label}'" not in q:
                 return _FILTER
 
