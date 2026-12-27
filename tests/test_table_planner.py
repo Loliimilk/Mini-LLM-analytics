@@ -279,6 +279,108 @@ async def test_multiple_clarifications_keep_all_approvals_local_until_the_last_c
         assert [r["number"] for r in rows["rows"]] == [2, 5]
 
 
+@pytest.fixture
+async def rental_limit(case):
+    client, body, _, _ = case
+    opened = await client.post(
+        PREFIX + "/tables?format=csv",
+        content=Path("evals/followup-v1/rentals.csv").read_bytes(),
+        headers={"Content-Type": "application/octet-stream"},
+    )
+    table = opened.json()
+    client.headers["Authorization"] = "Bearer " + table["token"]
+    body.update(
+        revision=table["profile"]["revision"],
+        question="How many rows in 2025 were long rentals?",
+        columns=[
+            {"id": "c2", "label": "start_date"},
+            {"id": "c3", "label": "due_date"},
+            {"id": "c5", "label": "booked"},
+            {"id": "c6", "label": "days"},
+        ],
+    )
+    return case
+
+
+START_DATE = {"kind": "date_field", "column": "c2"}
+LIMIT = {"kind": "threshold", "column": "c6", "operator": "gt", "value": "1"}
+DATE_DETAIL = "Use start_date for the time period."
+LIMIT_DETAIL = "Only include rows where days is more than 1."
+PERIOD = [
+    {"column": "c2", "operator": "gte", "value": "2025-01-01"},
+    {"column": "c2", "operator": "lt", "value": "2026-01-01"},
+]
+BOUND = {"column": "c6", "operator": "gt", "value": "1.00"}
+
+
+async def test_rental_period_and_limit_are_clarified_before_one_approved_call(rental_limit):
+    client, body, calls, replies = rental_limit
+    for issue, reason, focus, detail in (
+        ("date_field", "date_field", START_DATE, DATE_DETAIL),
+        ("threshold", "scope", [START_DATE, LIMIT], LIMIT_DETAIL),
+    ):
+        step = (await client.post(PREFIX + "/plan", json=body)).json()
+        assert (step["status"], step["reason"], step["review_issue"]) == ("clarify", reason, issue)
+        assert step["attempts"] == 0 and step["plan"] is None and not calls
+        body["focus"] = focus
+        body["question"] += " " + detail
+
+    replies.append({**COUNT, "filters": [*PERIOD, BOUND]})
+    proposal = (await client.post(PREFIX + "/plan", json=body)).json()
+    assert proposal["status"] == "review" and proposal["attempts"] == 1
+    (request,) = calls
+    payload = json.loads(json.loads(request.content)["messages"][1]["content"])
+    assert set(payload) == {"question", "columns"} and payload["question"] == body["question"]
+    assert [{k: c[k] for k in ("id", "label")} for c in payload["columns"]] == body["columns"]
+    for private in ("used_days", "booked_days", "North", "South", body["revision"]):
+        assert private not in request.content.decode()
+
+    result = await client.post(PREFIX + "/query", json=proposal["plan"])
+    assert result.json()["value"] == 2
+    rows = (await client.post(PREFIX + "/rows", json=proposal["plan"])).json()
+    assert [row["number"] for row in rows["rows"]] == [2, 4]
+    assert len(calls) == 1
+
+
+async def test_unsupported_or_unapproved_limits_stay_local(rental_limit):
+    client, body, calls, _ = rental_limit
+    body["focus"] = [START_DATE, LIMIT]
+    body["question"] += f" {DATE_DETAIL} {LIMIT_DETAIL}"
+    for invalid in (
+        {"approved": False},
+        {"columns": body["columns"][:-1]},
+        {"focus": [START_DATE, LIMIT, {**LIMIT, "column": "c5"}]},
+        {"focus": [{**START_DATE, "operator": "gt"}, LIMIT]},
+        {"focus": [START_DATE, {**LIMIT, "column": "c3"}]},
+        {"focus": [START_DATE, {**LIMIT, "operator": "eq"}]},
+        {"focus": [START_DATE, {**LIMIT, "operator": None}]},
+        {"focus": [START_DATE, {**LIMIT, "value": 1}]},
+        {"focus": [START_DATE, {**LIMIT, "value": "1,000"}]},
+        {"focus": [START_DATE, {**LIMIT, "value": "1e2"}]},
+        {"focus": [START_DATE, {**LIMIT, "value": "NaN"}]},
+    ):
+        reply = await client.post(PREFIX + "/plan", json={**body, **invalid})
+        assert reply.status_code == 422 and not calls
+
+
+async def test_dropped_or_substituted_numeric_conditions_never_reach_execution(rental_limit):
+    client, body, calls, replies = rental_limit
+    body["focus"] = [START_DATE, LIMIT]
+    body["question"] += f" {DATE_DETAIL} {LIMIT_DETAIL}"
+    for filters in (
+        [],
+        [{**BOUND, "operator": "gte"}],
+        [{**BOUND, "value": "1.01"}],
+        [{**BOUND, "column": "c5"}],
+        [BOUND, {**BOUND, "operator": "lt", "value": "3"}],
+    ):
+        replies.append({**COUNT, "filters": [*PERIOD, *filters]})
+        step = (await client.post(PREFIX + "/plan", json=body)).json()
+        assert step["review_issue"] == "threshold" and step["plan"] is None
+        assert step["attempts"] == 1 and step["input_tokens"] == 42
+    assert len(calls) == 5
+
+
 async def test_post_model_mismatch_preserves_usage_and_never_returns_a_runnable_plan(case):
     client, body, calls, replies = case
     body.update(
