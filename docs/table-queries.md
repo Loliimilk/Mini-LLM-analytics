@@ -84,11 +84,24 @@ uses the three recorded costs.
 Use `table.with_unit(measure_id, "USD")` for a known fixed unit or
 `table.with_unit(measure_id, source=currency_id)` to link a field with per-row
 labels. Both return a new profile. Keep this metadata under local control.
-Without an explicit source the executor checks common headers `currency`,
-`currency_code`, `unit`, `units` and `валюта` across contributing rows. This
-conservative check can block unrelated measures. It only supplies an automatic
-label for a single numeric measure. Other header conventions require an
-explicit mapping. No currency conversion is performed.
+
+Without an explicit source, the executor checks contributing rows for
+consistent labels in `currency`, `currency_code`, `валюта`, `unit` and
+`units`. A numeric `unit` or `units` column is a measure. A table with
+`product,units,price` can sum either numeric column independently.
+
+The app shows an automatic label only for a single numeric measure.
+A text `unit` or `units` column can label a measurement such as weight in
+kg. A currency column can label `amount`, `price`, `unit_price` or `cost`.
+Header matching ignores case and treats spaces as underscores. For
+example, two quantities of 2 and 3 alongside USD give a total of 5.
+Use an explicit [unit mapping](local-api.md#http-contract) for other
+names or multiple measures.
+
+Mixed or missing labels can still block a calculation even when no
+automatic label would be displayed. This conservative check can affect
+unrelated measures. Filter to a single unit or select the correct
+source column explicitly. The executor performs no currency conversion.
 
 | Status | Meaning |
 | --- | --- |

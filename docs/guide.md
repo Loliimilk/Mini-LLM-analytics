@@ -184,6 +184,9 @@ Try [mixed.csv](../evals/general/mixed.csv). Select `when` and compare
 For numbers, choose the example that matches the decimal and grouping
 separators. The app preserves decimal text through conversion. Excel may
 already have rounded values or discarded leading zeros in numeric cells.
+When read as **Identifier**, Excel numbers `120` and `120.0` both match
+the code `120`. Text cells keep their spelling, so the codes `00120` and
+`120.0` stay distinct. Store codes as text when their spelling matters.
 
 Conversions always start from the original cells. A single invalid value
 blocks the change and reports its row. A rejected replacement identifies
@@ -235,6 +238,10 @@ from the sales results. Each row represents one deal, including repeated rows.
 - Excel accepts one worksheet. Export values only. XLSX uploads are limited to
   25 MiB of expanded content and reject formula cells. Legacy XLS may contain
   stale cached formula results. Verify the values or export a fresh CSV.
+- Excel data ends at the last row with a value. A formatted empty cell
+  below the table adds no records. Blank rows between records keep their
+  positions and count toward the row limit. Zero and `false` are values.
+  An explicit CSV record such as `,` in a two-column file still counts.
 - If validation fails, the app shows the issue and withholds results for the
   rejected file. It never silently drops a malformed record or rounds fractional amounts.
   Row numbers count the header as row 1 and a quoted multiline CSV record as one row.
