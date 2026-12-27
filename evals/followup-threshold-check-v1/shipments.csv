@@ -1,0 +1,11 @@
+dispatch_date,delivery_date,region,carrier,weight_kg,boxes
+2023-12-29,2024-01-03,East,Falcon,24,16
+2024-01-05,2024-01-08,West,Swift,10,3
+2024-02-11,2024-02-13,North,Falcon,11,5
+2024-04-04,2024-04-09,East,Swift,20,7
+2024-07-26,2024-07-27,West,Beacon,6,2
+2024-09-11,2024-09-14,North,Beacon,30,20
+2024-12-30,2025-01-02,East,Falcon,28,21
+2024-12-31,2025-01-03,East,Swift,25,11
+2025-02-10,2025-02-14,West,Beacon,19,6
+2025-04-09,2025-04-12,North,Falcon,15,4
