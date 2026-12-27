@@ -5,6 +5,7 @@ never invent a replacement, select a hidden column or execute a calculation.
 """
 
 import re
+from collections import Counter
 from datetime import date
 from decimal import Decimal
 from typing import Literal, NamedTuple
@@ -143,6 +144,10 @@ _PAIRED_METRICS = re.compile(
     r"\b(sum|total|average|mean|minimum|maximum|count)\s+(?:and|&)\s+(?:the )?"
     r"(sum|total|average|mean|minimum|maximum|count)\b"
 )
+_PAIRED_GROUPS = re.compile(
+    r"\b(?:for each (?:combination|pair) of|grouped by|broken down by) "
+    r"([\w-]+) (?:and|&) ([\w-]+)(?=$|[?.,!]| (?:in|for|with|where|during)\b)"
+)
 _CONVERSION = re.compile(r"\b(?:convert(?:ed|ing)?|exchange)\b[^.?!]{0,80}\b(?:into|to|from)\b")
 _NAMED_STATUS = re.compile(
     r"""\b(?:status (?:is|equals)|with status)\s+["']?([\w-]+)["']?(?=[.?!,]|$)""",
@@ -161,22 +166,85 @@ def _status_fields(table: TableProfile, request: PlanRequest) -> set[str]:
 
 def _breakdown_mismatch(request: PlanRequest, plan: TablePlan) -> bool:
     """Do not silently substitute another dimension for a named breakdown."""
-    cue = r"\b(?:per|for each|grouped by)\s+"
-    end = r"(?=$|[?.,!]| +(?:in|for|with|where|during|before|after|converted)\b)"
+    cue = r"\b(?:per|(?:for|did|does|has|had) each|grouped by)\s+"
+    end = r"(?=$|[?.,!]| +(?:in|for|with|where|during|before|after|converted|have|record)\b)"
     if re.search(cue + "year" + end, request.question, re.IGNORECASE):
         return not plan.group_by or plan.group_by.interval != "year"
     for field in request.columns:
         pattern = cue + re.escape(field.label.strip()) + end
         if re.search(pattern, request.question, re.IGNORECASE):
             return not plan.group_by or plan.group_by.column != field.id
-    # A single unrecognized name needs confirmation. Never search unshared headers.
-    return bool(re.search(cue + r"[\w-]+" + end, request.question, re.IGNORECASE))
+    # "Average per item" can describe a row unit instead of a grouping column.
+    # Only use a definition the owner explicitly shared. Never inspect hidden headers.
+    unknown = re.search(cue + r"([\w-]+)" + end, request.question, re.IGNORECASE)
+    if not unknown:
+        return False
+    unit = re.escape(unknown[1])
+    per_row = re.fullmatch(
+        rf"(?:one|1) (?:[\w-]+ ){{0,3}}{unit} per row[.]?",
+        request.row_definition or "",
+        re.IGNORECASE,
+    )
+    ordinary_mean = re.search(rf"\b(?:average|mean) per {unit}\b", request.question, re.IGNORECASE)
+    return not (per_row and ordinary_mean and plan.operation == "average" and not plan.group_by)
+
+
+_COMPARISONS = {"more than": "gt", "at least": "gte", "less than": "lt", "at most": "lte"}
+_QUANTITY = re.compile(
+    r"\b(more than|at least|less than|at most) (\d+(?:,\d{3})*(?:\.\d+)?) ([a-z]+)\b"
+)
+
+
+def _quantity_mismatch(table: TableProfile, request: PlanRequest, plan: TablePlan) -> bool:
+    """Check explicit quantities such as 'at least 30 visits' against an approved count."""
+    text = request.question.casefold()
+    fields = _fields(table, request, "number")
+    numeric = [f for f in plan.filters if f.column in fields and f.value is not None]
+    if numeric:
+        # A date or a row definition such as "1 entry per row" is not a numeric limit.
+        approved = text + " " + (request.row_definition or "").casefold()
+        approved = re.sub(
+            r'\b\d{4}-\d\d-\d\d\b|\b1 (?:[\w-]+ ){1,4}per row\b|"[^"]*"', " ", approved
+        )
+        approved = _YEAR.sub(" ", approved)
+        amounts = Counter(
+            Decimal(n.replace(",", ""))
+            for n in re.findall(r"(?<![\w.,-])-?\d+(?:,\d{3})*(?:\.\d+)?(?!\w|[.,]\d)", approved)
+        )
+        amounts[Decimal(0)] += len(re.findall(r"\b(?:zero|positive|negative)\b", approved))
+        # A second condition using the same number also needs support in the request.
+        if Counter(Decimal(f.value) for f in numeric) - amounts:
+            return True
+    # Negation can reverse both the direction and the inclusivity of a comparison.
+    if re.search(r"\b(?:not|no|skip|exclude|drop|ignore)\b", text):
+        return False
+    for match in _QUANTITY.finditer(text):
+        phrase, literal, noun = match.groups()
+        names = {noun, noun.removesuffix("s")}
+        candidates = [
+            key for key, words in fields.items() if words & names and words <= names | {"count"}
+        ]
+        if len(candidates) != 1:
+            continue
+        bound = Decimal(literal.replace(",", ""))
+        if not any(
+            f.column == candidates[0]
+            and f.operator == _COMPARISONS[phrase]
+            and Decimal(f.value) == bound
+            for f in plan.filters
+        ):
+            return True
+    return False
 
 
 def _undefined_threshold(request: PlanRequest) -> bool:
     """Require an owner definition for relative sizes in simple English questions."""
     text = request.question.casefold()
-    cue = re.search(r"\b(?:for|are|were|only|of|count|include) (large|small|long|short) \w+", text)
+    cue = re.search(
+        r"\b(?:for|are|were|only|of|count|include|how many) "
+        r"(large|small|long|short|major|minor) \w+",
+        text,
+    )
     if not cue:
         return False
     status = request.choice("status")
@@ -308,10 +376,18 @@ def review_issue(table: TableProfile, request: PlanRequest, plan: TablePlan) -> 
         pair = _PAIRED_METRICS.search(q)
         if _CONVERSION.search(q) or (pair and pair[1] != pair[2]):
             return _OPERATION
+        # A plan supports only one grouping key. Do not silently drop a second one.
+        dimensions = _PAIRED_GROUPS.search(q)
+        if dimensions:
+            keys = set(dimensions.groups())
+            if len(keys) == 2 and keys <= {f.label.strip().casefold() for f in request.columns}:
+                return _OPERATION
         if _undefined_threshold(request):
             return _THRESHOLD
         if _breakdown_mismatch(request, plan):
             return _GROUPING
+        if _quantity_mismatch(table, request, plan):
+            return _FILTER
         # A date alone must not silently drop a status explicitly named in the question.
         if request.choice("cutoff") and not request.choice("status"):
             named = _NAMED_STATUS.search(request.question)

@@ -206,11 +206,21 @@ A cutoff for overdue rows can leave the status unresolved. When a shared
 status field is available, the app can ask which exact value to use.
 The `grouping` check covers explicit breakdowns such as "per branch"
 when the shared label is `branch`. A request for an unknown grouping
-such as "per manager" can also trigger a clarification. The `operation`
-check rejects plans that skip a requested conversion or a second measure.
-The `threshold` check can withhold
-a follow-up plan for phrases such as "long rentals" when the user has
-not defined a limit. It does not choose a cutoff on the user's behalf.
+such as "per manager" can also trigger a clarification. If the owner
+defines one item per row, "average per item" can describe a single mean.
+An explicit grouping field still takes precedence.
+
+On follow-up proposals the `operation` check covers conversions, pairs
+of measures and explicit combinations of two shared grouping labels.
+The `threshold` check asks for a definition of phrases such as "long
+rentals" or "major events". A `filter` issue can also flag a numeric
+limit absent from the approved question and row definition. For simple
+phrases like "more than 200 visits", a unique shared `visit_count`
+lets the check verify the field, value and strict comparison. It can
+miss a paraphrase or withhold a valid limit written in words.
+The [follow-up report](../evals/reports/followup-check-v1-2026-12-27/README.md)
+shows which errors these checks caught and which still reached review.
+
 With zero attempts the
 decision was local, provider latency is zero and token counts are null.
 After a model request, a blocked proposal retains its timing and usage.

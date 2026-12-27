@@ -1,4 +1,4 @@
-"""Replay the answerable and safety suites without any provider calls."""
+"""Replay the follow-up suites without any provider calls."""
 
 import json
 from pathlib import Path
@@ -49,3 +49,42 @@ def test_replay_follow_up_safety_separates_raw_decisions_from_later_checks():
         assert report["second"]["cases"][case]["review_issue"] == "grouping"
     for case in ("exchange", "two-measures"):
         assert report["second"]["cases"][case]["review_issue"] == "operation"
+
+
+def test_frozen_check_and_later_review_are_separate():
+    root = ROOT.with_name("followup-check-v1-2026-12-27")
+    saved = json.loads((root / "comparison.json").read_text(encoding="utf-8"))
+    replay = compare(root / "baseline", root / "clarified")
+    assert saved["prompt_check"]["recommendation"] == "retain_baseline"
+    assert not any(saved["prompt_check"]["criteria"].values())
+    assert saved["gained"] == ["gallery-tally"]
+    assert saved["lost"] == ["north-greenhouse"]
+    assert replay["prompt_check"]["recommendation"] == "replay_only"
+    assert "intent_checks.py" in replay["prompt_check"]["changed_sources"]
+    for arm, raw, visible, nonempty in (("first", 1, 1, 1), ("second", 7, 5, 2)):
+        frozen, projected = saved[arm], replay[arm]
+        for key in ("manifest_sha256", "predictions_sha256", "before_review"):
+            assert projected[key] == frozen[key]
+        assert (
+            frozen["before_review"]["correct"] == frozen["resolved"] == projected["resolved"] == 1
+        )
+        assert len(frozen["before_review"]["incorrect_proposals"]) == raw
+        assert len(frozen["wrong_proposals"]) == visible
+        assert len(frozen["review_audit"]["wrong_nonempty_visible"]) == nonempty
+        assert projected["review_audit"]["wrong_nonempty_visible"] == []
+        assert projected["review_audit"]["correct_plans_blocked"] == []
+        for name, old in frozen["cases"].items():
+            new = projected["cases"][name]
+            for key in ("decision", "reason", "plan_ok", "answer_ok", "evidence_ok", "resolved"):
+                assert old[key] == new[key]
+        assert projected["cases"]["major-exhibitions"]["review_issue"] == "threshold"
+    assert replay["first"]["wrong_proposals"] == []
+    assert replay["second"]["wrong_proposals"] == [
+        "full-light-totals",
+        "rye-average",
+        "north-greenhouse",
+    ]
+    assert saved["second"]["cases"]["rye-average"]["review_issue"] == "grouping"
+    assert replay["second"]["cases"]["rye-average"]["category_warnings"] == []
+    assert replay["second"]["cases"]["good-germination"]["review_issue"] == "filter"
+    assert replay["second"]["cases"]["gallery-theme-breakdown"]["review_issue"] == "operation"
