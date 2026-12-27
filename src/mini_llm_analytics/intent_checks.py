@@ -145,8 +145,12 @@ _PAIRED_METRICS = re.compile(
     r"(sum|total|average|mean|minimum|maximum|count)\b"
 )
 _PAIRED_GROUPS = re.compile(
-    r"\b(?:for each (?:combination|pair) of|grouped by|broken down by) "
+    r"\b(?:for each(?: (?:combination|pair) of)?|per|by) "
     r"([\w-]+) (?:and|&) ([\w-]+)(?=$|[?.,!]| (?:in|for|with|where|during)\b)"
+)
+_FEATURE = re.compile(
+    r"\b(?:offered|provided) (?!by |in |for |to |with |at |on )(?:(?:a|an|the) )?"
+    r"([a-z][\w-]*(?: [a-z][\w-]*){0,2})(?=$|[?!.]| (?:in|during) \d{4}\b)"
 )
 _CONVERSION = re.compile(r"\b(?:convert(?:ed|ing)?|exchange)\b[^.?!]{0,80}\b(?:into|to|from)\b")
 _NAMED_STATUS = re.compile(
@@ -162,6 +166,22 @@ def _status_fields(table: TableProfile, request: PlanRequest) -> set[str]:
         for key, words in _fields(table, request, "category", "text").items()
         if "status" in words
     }
+
+
+def _missing_feature(request: PlanRequest, plan: TablePlan) -> bool:
+    """A count of sites that offered parking needs a condition for parking."""
+    feature = _FEATURE.search(request.question.casefold())
+    if not feature:
+        return False
+    words = _words(feature[1])
+    labels = {c.id: _words(c.label) for c in request.columns}
+    for condition in plan.filters:
+        if words <= labels[condition.column]:
+            return False
+        if condition.operator == "eq" and isinstance(condition.value, str):
+            if words == _words(condition.value):
+                return False
+    return True
 
 
 def _breakdown_mismatch(request: PlanRequest, plan: TablePlan) -> bool:
@@ -410,7 +430,7 @@ def review_issue(table: TableProfile, request: PlanRequest, plan: TablePlan) -> 
                 return _FILTER
         if _breakdown_mismatch(request, plan):
             return _GROUPING
-        if _quantity_mismatch(table, request, plan):
+        if _quantity_mismatch(table, request, plan) or _missing_feature(request, plan):
             return _FILTER
         # A date alone must not silently drop a status explicitly named in the question.
         if request.choice("cutoff") and not request.choice("status"):

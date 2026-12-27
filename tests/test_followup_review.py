@@ -213,7 +213,11 @@ def test_one_threshold_cannot_justify_a_second_numeric_condition(trials, column,
         ("How many major events with more than 20 visitors in 2025?", "filter"),
         ("Count events grouped by region and channel in 2025.", "operation"),
         ("Count events for each combination of region and channel in 2025.", "operation"),
+        ("Count events per region and channel in 2025.", "operation"),
+        ("Count events by region & channel in 2025.", "operation"),
+        ("Count events for each region and channel in 2025.", "operation"),
         ("Count events grouped by region in 2025.", None),
+        ("Count events per region and include totals in 2025.", None),
         ("Count events grouped by region and include totals in 2025.", None),
     ],
 )
@@ -233,3 +237,24 @@ def test_review_does_not_accept_all_rows_for_undefined_or_partial_counts(trials,
         limit = Condition(column="c6", operator="gt", value="20")
         correct = plan.model_copy(update={"group_by": None, "filters": (*plan.filters, limit)})
         assert review_issue(trial.table, request, correct) is None
+
+
+@pytest.mark.parametrize(
+    ("question", "alias", "value"),
+    [
+        ("How many events in 2025 offered free parking?", "freeParking", "Yes"),
+        ("How many events provided a shuttle in 2025?", "service", "Shuttle"),
+    ],
+)
+def test_a_date_condition_cannot_replace_a_requested_service(trials, question, alias, value):
+    trial = trials["gallery-tally"]
+    field, *others = trial.request.columns
+    columns = [field.model_copy(update={"label": alias}), *others]
+    request = trial.request.model_copy(update={"question": question, "columns": columns})
+    plan = expected_plan(trial).model_copy(update={"group_by": None})
+    assert review_issue(trial.table, request, plan).code == "filter"
+    extra = Condition(column=field.id, operator="eq", value=value)
+    filtered = plan.model_copy(update={"filters": (*plan.filters, extra)})
+    assert review_issue(trial.table, request, filtered) is None
+    passive = request.model_copy(update={"question": "How many events were offered in 2025?"})
+    assert review_issue(trial.table, passive, plan) is None

@@ -381,6 +381,25 @@ async def test_dropped_or_substituted_numeric_conditions_never_reach_execution(r
     assert len(calls) == 5
 
 
+@pytest.mark.parametrize(
+    ("question", "issue", "status"),
+    [
+        ("How many long rentals in 2025 offered insurance?", "filter", "clarify"),
+        ("Count long rentals per branch and status in 2025.", "operation", "unsupported"),
+    ],
+)
+async def test_incomplete_follow_up_plans_are_withheld(rental_limit, question, issue, status):
+    client, body, calls, replies = rental_limit
+    body["columns"].extend([{"id": "c1", "label": "branch"}, {"id": "c4", "label": "status"}])
+    body["focus"] = [START_DATE, LIMIT]
+    body["question"] = f"{question} {DATE_DETAIL} {LIMIT_DETAIL}"
+    replies.append({**COUNT, "filters": [*PERIOD, BOUND]})
+    reply = (await client.post(PREFIX + "/plan", json=body)).json()
+    assert reply["status"] == status and reply["review_issue"] == issue
+    assert reply["plan"] is None and reply["category_checks"] == reply["text_checks"] == []
+    assert reply["input_tokens"] == 42 and reply["attempts"] == len(calls) == 1
+
+
 async def test_post_model_mismatch_preserves_usage_and_never_returns_a_runnable_plan(case):
     client, body, calls, replies = case
     body.update(
