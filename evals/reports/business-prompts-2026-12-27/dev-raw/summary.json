@@ -1,0 +1,270 @@
+{
+  "split": "dev",
+  "predictions_sha256": "ad0bf4eb6db2e5106ea31c3d206616a489965bc27c758276ce3fe71c0bdb1190",
+  "overall": {
+    "questions": 36,
+    "correct": 21,
+    "numeric_questions": 27,
+    "correct_plans": 21,
+    "correct_answers": 21,
+    "correct_selections": 21,
+    "clarifications": {
+      "correct": 0,
+      "questions": 3
+    },
+    "refusals": {
+      "correct": 0,
+      "questions": 6
+    },
+    "technical_failures": 3,
+    "outcomes": {
+      "success": 25,
+      "no_matching_rows": 8,
+      "invalid_response": 3
+    },
+    "failed_ids": [
+      "d02-plain",
+      "d02-conversational",
+      "d02-technical",
+      "d03-plain",
+      "d05-conversational",
+      "d07-conversational",
+      "d10-plain",
+      "d10-conversational",
+      "d10-technical",
+      "d11-plain",
+      "d11-conversational",
+      "d11-technical",
+      "d12-plain",
+      "d12-conversational",
+      "d12-technical"
+    ],
+    "latency_p50_ms": 22765.405,
+    "latency_p95_ms": 34431.06,
+    "http_attempts": 36,
+    "input_tokens": 19200,
+    "output_tokens": 2386,
+    "estimated_usd": null
+  },
+  "by_profile": {
+    "receivables": {
+      "questions": 36,
+      "correct": 21,
+      "numeric_questions": 27,
+      "correct_plans": 21,
+      "correct_answers": 21,
+      "correct_selections": 21,
+      "clarifications": {
+        "correct": 0,
+        "questions": 3
+      },
+      "refusals": {
+        "correct": 0,
+        "questions": 6
+      },
+      "technical_failures": 3,
+      "outcomes": {
+        "success": 25,
+        "no_matching_rows": 8,
+        "invalid_response": 3
+      },
+      "failed_ids": [
+        "d02-plain",
+        "d02-conversational",
+        "d02-technical",
+        "d03-plain",
+        "d05-conversational",
+        "d07-conversational",
+        "d10-plain",
+        "d10-conversational",
+        "d10-technical",
+        "d11-plain",
+        "d11-conversational",
+        "d11-technical",
+        "d12-plain",
+        "d12-conversational",
+        "d12-technical"
+      ],
+      "latency_p50_ms": 22765.405,
+      "latency_p95_ms": 34431.06,
+      "http_attempts": 36,
+      "input_tokens": 19200,
+      "output_tokens": 2386,
+      "estimated_usd": null
+    }
+  },
+  "suite": "business-v1",
+  "context": "raw",
+  "natural": {
+    "questions": 24,
+    "correct": 13,
+    "numeric_questions": 18,
+    "correct_plans": 13,
+    "correct_answers": 13,
+    "correct_selections": 13,
+    "clarifications": {
+      "correct": 0,
+      "questions": 2
+    },
+    "refusals": {
+      "correct": 0,
+      "questions": 4
+    },
+    "technical_failures": 2,
+    "outcomes": {
+      "success": 15,
+      "no_matching_rows": 7,
+      "invalid_response": 2
+    },
+    "failed_ids": [
+      "d02-plain",
+      "d02-conversational",
+      "d03-plain",
+      "d05-conversational",
+      "d07-conversational",
+      "d10-plain",
+      "d10-conversational",
+      "d11-plain",
+      "d11-conversational",
+      "d12-plain",
+      "d12-conversational"
+    ],
+    "latency_p50_ms": 23484.184999999998,
+    "latency_p95_ms": 32276.65,
+    "http_attempts": 24,
+    "input_tokens": 12763,
+    "output_tokens": 1627,
+    "estimated_usd": null
+  },
+  "by_phrasing": {
+    "plain": {
+      "questions": 12,
+      "correct": 7,
+      "numeric_questions": 9,
+      "correct_plans": 7,
+      "correct_answers": 7,
+      "correct_selections": 7,
+      "clarifications": {
+        "correct": 0,
+        "questions": 1
+      },
+      "refusals": {
+        "correct": 0,
+        "questions": 2
+      },
+      "technical_failures": 0,
+      "outcomes": {
+        "success": 8,
+        "no_matching_rows": 4
+      },
+      "failed_ids": [
+        "d02-plain",
+        "d03-plain",
+        "d10-plain",
+        "d11-plain",
+        "d12-plain"
+      ],
+      "latency_p50_ms": 20311.86,
+      "latency_p95_ms": 36716.29,
+      "http_attempts": 12,
+      "input_tokens": 6349,
+      "output_tokens": 829,
+      "estimated_usd": null
+    },
+    "conversational": {
+      "questions": 12,
+      "correct": 6,
+      "numeric_questions": 9,
+      "correct_plans": 6,
+      "correct_answers": 6,
+      "correct_selections": 6,
+      "clarifications": {
+        "correct": 0,
+        "questions": 1
+      },
+      "refusals": {
+        "correct": 0,
+        "questions": 2
+      },
+      "technical_failures": 2,
+      "outcomes": {
+        "success": 7,
+        "no_matching_rows": 3,
+        "invalid_response": 2
+      },
+      "failed_ids": [
+        "d02-conversational",
+        "d05-conversational",
+        "d07-conversational",
+        "d10-conversational",
+        "d11-conversational",
+        "d12-conversational"
+      ],
+      "latency_p50_ms": 24995.73,
+      "latency_p95_ms": 32276.65,
+      "http_attempts": 12,
+      "input_tokens": 6414,
+      "output_tokens": 798,
+      "estimated_usd": null
+    },
+    "technical": {
+      "questions": 12,
+      "correct": 8,
+      "numeric_questions": 9,
+      "correct_plans": 8,
+      "correct_answers": 8,
+      "correct_selections": 8,
+      "clarifications": {
+        "correct": 0,
+        "questions": 1
+      },
+      "refusals": {
+        "correct": 0,
+        "questions": 2
+      },
+      "technical_failures": 1,
+      "outcomes": {
+        "success": 10,
+        "no_matching_rows": 1,
+        "invalid_response": 1
+      },
+      "failed_ids": [
+        "d02-technical",
+        "d10-technical",
+        "d11-technical",
+        "d12-technical"
+      ],
+      "latency_p50_ms": 22407.705,
+      "latency_p95_ms": 34431.06,
+      "http_attempts": 12,
+      "input_tokens": 6437,
+      "output_tokens": 759,
+      "estimated_usd": null
+    }
+  },
+  "families": {
+    "total": 12,
+    "both_natural_correct": 5,
+    "all_correct": 5,
+    "technical_passed_natural_missed": [
+      "d03",
+      "d05",
+      "d07"
+    ]
+  },
+  "false_refusals": [],
+  "incorrect_proposals": [
+    "d02-plain",
+    "d02-conversational",
+    "d02-technical",
+    "d03-plain",
+    "d05-conversational",
+    "d07-conversational",
+    "d10-plain",
+    "d11-plain",
+    "d11-technical",
+    "d12-plain",
+    "d12-conversational",
+    "d12-technical"
+  ]
+}

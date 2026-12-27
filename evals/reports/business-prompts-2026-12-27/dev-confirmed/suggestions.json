@@ -1,0 +1,111 @@
+{
+  "scenario": "Simulated acceptance of all unique category suggestions. No user approval.",
+  "suite": "business-v1",
+  "split": "dev",
+  "context": "confirmed",
+  "predictions_sha256": "272d891652b0a429fc1f37531f40032bd7772936c8fc4def60786cca3c4f8125",
+  "overall": {
+    "questions": 36,
+    "first_pass_correct": 21,
+    "with_suggestions": 0,
+    "simulated_correct": 21
+  },
+  "natural": {
+    "questions": 24,
+    "first_pass_correct": 13,
+    "with_suggestions": 0,
+    "simulated_correct": 13
+  },
+  "technical": {
+    "questions": 12,
+    "first_pass_correct": 8,
+    "with_suggestions": 0,
+    "simulated_correct": 8
+  },
+  "cases": [
+    {
+      "id": "d02-conversational",
+      "phrasing": "conversational",
+      "checks": [
+        {
+          "index": 1,
+          "status": "unmatched",
+          "candidate": null
+        }
+      ],
+      "first_pass": {
+        "plan": {
+          "operation": "sum",
+          "column": "c5",
+          "filters": [
+            {
+              "column": "c3",
+              "operator": "lt",
+              "value": "2026-04-01"
+            },
+            {
+              "column": "c4",
+              "operator": "eq",
+              "value": "Outstanding"
+            }
+          ],
+          "group_by": {
+            "column": "c2",
+            "interval": "value"
+          }
+        },
+        "outcome": "no_matching_rows",
+        "observed": {
+          "value": {},
+          "unit": null,
+          "rows": [],
+          "excluded": []
+        },
+        "correct": false
+      },
+      "simulated": null
+    },
+    {
+      "id": "d12-conversational",
+      "phrasing": "conversational",
+      "checks": [
+        {
+          "index": 0,
+          "status": "unmatched",
+          "candidate": null
+        }
+      ],
+      "first_pass": {
+        "plan": {
+          "operation": "sum",
+          "column": "c5",
+          "filters": [
+            {
+              "column": "c4",
+              "operator": "eq",
+              "value": "Outstanding"
+            },
+            {
+              "column": "c2",
+              "operator": "eq",
+              "value": "client"
+            }
+          ],
+          "group_by": {
+            "column": "c2",
+            "interval": "value"
+          }
+        },
+        "outcome": "no_matching_rows",
+        "observed": {
+          "value": {},
+          "unit": null,
+          "rows": [],
+          "excluded": []
+        },
+        "correct": false
+      },
+      "simulated": null
+    }
+  ]
+}

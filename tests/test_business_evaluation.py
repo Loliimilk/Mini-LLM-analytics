@@ -8,6 +8,7 @@ import pytest
 
 from mini_llm_analytics import general_eval as live
 from mini_llm_analytics import general_score as offline
+from mini_llm_analytics import table_planner
 from mini_llm_analytics.config import Settings
 from mini_llm_analytics.table_planner import Proposal, model_input
 
@@ -177,3 +178,34 @@ def test_malformed_families_fail_before_collection():
         live.prepare("dev", LOCAL, context="unknown")
     with pytest.raises(ValueError):
         live.fixture({"file": "../datasets/extension_sales.csv"}, context="raw")
+
+
+def test_frozen_prompt_is_the_only_model_input_that_changes(tmp_path, monkeypatch):
+    calls = []
+
+    def stub(settings, system, content, name, schema, *, usage, max_tokens):
+        calls.append((system, content, name, schema, max_tokens))
+        return {"decision": {"operation": "clarify", "reason": "scope"}}
+
+    monkeypatch.setattr(live, "RUNS", tmp_path)
+    monkeypatch.setattr(table_planner, "request_decision", stub)
+    for variant in ("baseline", "candidate"):
+        folder = live.collect("dev", LOCAL, context="confirmed", prompt=variant)
+        manifest = json.loads((folder / "manifest.json").read_text())
+        assert manifest["prompt_sha256"] == live.digest(calls[-1][0])
+        assert len({c[0] for c in calls[-36:]}) == 1
+        assert offline.replay(folder)[1]["overall"]["questions"] == 36
+    assert len(calls) == 72
+    for a, b in zip(calls[:36], calls[36:], strict=True):
+        assert a[0] != b[0]
+        assert a[1:] == b[1:]
+    with pytest.raises(ValueError):
+        live.collect("dev", LOCAL, prompt="candidate")
+    with pytest.raises(ValueError):
+        live.collect("dev", LOCAL, context="raw", prompt="../other")
+    monkeypatch.setattr(
+        sys, "argv", ["general_eval", "--split", "dev", "--business-prompt", "baseline"]
+    )
+    with pytest.raises(SystemExit, match="2"):
+        live.main()
+    assert len(calls) == 72
