@@ -768,6 +768,7 @@ test("a misleading time field can be corrected before any query, even on mobile"
 async function mockClarifications(
   page: Page,
   issues: (ReviewIssue | "scope")[],
+  plan: Omit<Plan, "revision"> = { operation: "count_rows", filters: [] },
 ) {
   const provider = {
     enabled: true,
@@ -790,10 +791,8 @@ async function mockClarifications(
         status: issue ? (unsupported ? "unsupported" : "clarify") : "review",
         reason: issue ? "scope" : null,
         review_issue: issue === "scope" ? null : issue,
-        plan: issue
-          ? null
-          : { revision: body.revision, operation: "count_rows", filters: [] },
-        attempts: issue === "date_field" ? 0 : 1,
+        plan: issue ? null : { revision: body.revision, ...plan },
+        attempts: issue === "date_field" || issue === "status" ? 0 : 1,
         latency_ms: 1,
       },
     });
@@ -879,17 +878,100 @@ test("a clarification uses only approved aliases and requires a separate send", 
   expect(requests).toHaveLength(4);
 });
 
+test("a second choice keeps the date, respects aliases and needs fresh approval", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  const { requests } = await mockClarifications(
+    page,
+    ["date_field", "measure", "measure"],
+    {
+      operation: "sum",
+      column: "c4",
+      filters: [
+        { column: "c2", operator: "gte", value: "2024-01-01" },
+        { column: "c2", operator: "lt", value: "2025-01-01" },
+      ],
+    },
+  );
+  await activate(
+    page,
+    "ordered_on,paid_on,gross_usd,net_usd\n2023-12-30,2024-01-05,250,195\n2024-12-30,2025-01-04,100,75",
+  );
+  const base = "What is the total in 2024?";
+  const dialog = page.getByRole("dialog");
+  const send = button(page, "Send to model");
+  const review = button(page, "Review clarification");
+  const field = dialog.getByLabel("Shared field");
+  await page.getByRole("searchbox").fill(base);
+  await button(page, "Ask").click();
+  for (const name of ["ordered_on", "paid_on", "gross_usd", "net_usd"])
+    await dialog.getByLabel("Share " + name).check();
+  await dialog.getByLabel("Label for paid_on").fill("settled");
+  await send.click();
+  await field.selectOption("c2");
+  await review.click();
+  await send.click();
+  await field.selectOption("c3");
+  await review.click();
+  const date = { kind: "date_field", column: "c2" };
+  await expect(dialog).toContainText(
+    base + " Use settled for the time period. Use gross_usd as the measure.",
+  );
+  expect(requests).toHaveLength(2);
+  await send.click();
+  await expect(dialog).toContainText("Your question already includes");
+  await field.selectOption("c3");
+  await expect(review).toBeDisabled();
+  await field.selectOption("c4");
+  await review.click();
+  await dialog.getByLabel("Share paid_on").uncheck();
+  await expect(send).toBeDisabled();
+  await expect(dialog.locator("pre")).toHaveCount(0);
+  await dialog.getByLabel("Share paid_on").check();
+  await dialog.getByLabel("Label for paid_on").fill("posted");
+  await dialog.getByLabel("Label for net_usd").fill("net");
+  await dialog.getByText("Preview data sent to model").click();
+  const question =
+    base + " Use posted for the time period. Use net as the measure.";
+  const preview = JSON.parse((await dialog.locator("pre").textContent())!);
+  expect(preview.question).toBe(question);
+  expect(preview).not.toHaveProperty("focus");
+  expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+    true,
+  );
+  expect(requests).toHaveLength(3);
+  await send.click();
+  await expect(dialog).toHaveAccessibleName("Review calculation");
+  await expect(dialog).toContainText(question);
+  expect(requests.map((r) => r.focus)).toEqual([
+    undefined,
+    date,
+    [date, { kind: "measure", column: "c3" }],
+    [date, { kind: "measure", column: "c4" }],
+  ]);
+  expect(requests[3]!.question).toBe(question);
+  expect(JSON.stringify(requests[3])).not.toMatch(/paid_on|net_usd|settled/);
+  await dialog.getByRole("checkbox").check();
+  await button(page, "Run calculation").click();
+  await expect(result(page).locator("strong").first()).toHaveText("195");
+  await expect(source(page).getByRole("row")).toHaveCount(2);
+});
+
 test("clarifications are explicit, removable and never run an unsupported plan", async ({
   page,
 }) => {
   const { requests } = await mockClarifications(page, [
     "cutoff",
-    "scope",
+    "status",
+    "status",
     "identifier",
     "identifier",
     "measure",
     "missing_measure",
     "filter",
+    "grouping",
+    "threshold",
     "group_threshold",
   ]);
   await activate(
@@ -913,6 +995,14 @@ test("clarifications are explicit, removable and never run an unsupported plan",
     "Only include rows where due_date is before 2026-04-01.",
   );
   await send.click();
+  await expect(dialog).toContainText("Which status counts as overdue?");
+  await select.selectOption("c1");
+  await dialog.getByLabel("Exact value").fill("a".repeat(450));
+  await review.click();
+  await expect(dialog.getByRole("alert")).toContainText("500 characters");
+  await expect(send).toBeDisabled();
+  await button(page, "Remove status").click();
+  await send.click();
   await select.selectOption("c1");
   await dialog.getByLabel("Exact value").fill('Needs "QA"');
   await review.click();
@@ -929,29 +1019,115 @@ test("clarifications are explicit, removable and never run an unsupported plan",
   await expect(dialog).toContainText("add or accurately label");
   await expect(select).toHaveCount(0);
   await button(page, "Review fields").click();
+  await button(page, "Remove status").click();
+  await expect(dialog).not.toContainText("Needs");
+  await button(page, "Remove cutoff").click();
   await button(page, "Remove clarification").click();
   await send.click();
   await expect(dialog).toContainText("exact values and boundaries");
   await expect(select).toHaveCount(0);
   await button(page, "Review fields").click();
   await send.click();
+  await expect(dialog).toContainText("The proposed breakdown does not match");
+  await expect(select).toHaveCount(0);
+  await button(page, "Review fields").click();
+  await send.click();
+  await expect(dialog).toContainText("What qualifies as large or long?");
+  await expect(select).toHaveCount(0);
+  await button(page, "Review fields").click();
+  await send.click();
   await expect(dialog).toContainText("Filtering group totals is unavailable.");
   await expect(button(page, "Run calculation")).toHaveCount(0);
+  const cutoff = { kind: "cutoff", column: "c2", value: "2026-04-01" };
+  const status = { kind: "status", column: "c1", value: 'Needs "QA"' };
   expect(requests.map((r) => r.focus)).toEqual([
     undefined,
-    { kind: "cutoff", column: "c2", value: "2026-04-01" },
-    { kind: "status", column: "c1", value: 'Needs "QA"' },
-    { kind: "rows" },
-    { kind: "identifier", column: "c1" },
-    { kind: "measure", column: "c3" },
+    cutoff,
+    cutoff,
+    [cutoff, status],
+    [cutoff, status, { kind: "rows" }],
+    [cutoff, status, { kind: "identifier", column: "c1" }],
+    [cutoff, status, { kind: "measure", column: "c3" }],
+    undefined,
+    undefined,
     undefined,
     undefined,
   ]);
-  expect(requests[2]!.question).toBe(
-    "Which records? Only include rows where status is " +
+  expect(requests[3]!.question).toBe(
+    "Which records? Only include rows where due_date is before 2026-04-01. Only include rows where status is " +
       JSON.stringify('Needs "QA"') +
       ".",
   );
+});
+
+test("overdue choices use approved status labels and keep the cutoff when corrected", async ({
+  page,
+}) => {
+  const { requests } = await mockClarifications(page, [
+    "cutoff",
+    "status",
+    "status",
+    "measure",
+    "scope",
+  ]);
+  const names = [
+    "branch",
+    "due_date",
+    "state",
+    "flag",
+    "statuses",
+    "gross",
+    "net",
+  ];
+  await activate(
+    page,
+    names.join(",") +
+      "\nEast,2026-03-01,Open,Unpaid,Open,200,125\nWest,2026-04-02,Closed,Paid,Closed,300,225",
+  );
+  const dialog = page.getByRole("dialog");
+  await page
+    .getByRole("searchbox")
+    .fill("What is the overdue total per branch?");
+  await button(page, "Ask").click();
+  for (const name of names) await dialog.getByLabel("Share " + name).check();
+  await dialog.getByLabel("Label for state").fill("order_status");
+  await dialog.getByLabel("Label for flag").fill("paymentStatus");
+  const send = button(page, "Send to model");
+  const field = dialog.getByLabel("Shared field");
+  const review = button(page, "Review clarification");
+  await send.click();
+  await field.selectOption("c2");
+  await dialog.getByLabel("Before (exclusive)").fill("2026-04-01");
+  await review.click();
+  await send.click();
+  await expect(field.locator("option")).toHaveText([
+    "Choose a field",
+    "order_status",
+    "paymentStatus",
+  ]);
+  await field.selectOption("c4");
+  await dialog.getByLabel("Exact value").fill("Paid");
+  await review.click();
+  await send.click();
+  await field.selectOption("c4");
+  await dialog.getByLabel("Exact value").fill("Paid");
+  await expect(review).toBeDisabled();
+  await dialog.getByLabel("Exact value").fill("Unpaid");
+  await review.click();
+  await send.click();
+  await field.selectOption("c7");
+  await review.click();
+  await send.click();
+  await expect(field.locator("option")).toContainText(["branch"]);
+  expect(requests[4]).toMatchObject({
+    question:
+      'What is the overdue total per branch? Only include rows where due_date is before 2026-04-01. Only include rows where paymentStatus is "Unpaid". Use net as the measure.',
+    focus: [
+      { kind: "cutoff", column: "c2", value: "2026-04-01" },
+      { kind: "status", column: "c4", value: "Unpaid" },
+      { kind: "measure", column: "c7" },
+    ],
+  });
 });
 
 test("editing preserves review settings until cancellation, a different file or a changed revision", async ({
@@ -975,7 +1151,12 @@ test("editing preserves review settings until cancellation, a different file or 
     await button(page, "Send to model").click();
     await button(page, "Edit question").click();
     if (change === "cancel") {
+      await button(page, "Examples").click();
+      await expect(dialog).toHaveAccessibleName("Examples");
+      await page.keyboard.press("Escape");
       await ask.click();
+      await expect(dialog.getByLabel("Share vehicle_id")).toBeChecked();
+      await expect(dialog.getByLabel("Share repair_cost")).not.toBeChecked();
       await expect(dialog.getByLabel("Label for vehicle_id")).toHaveValue(
         "asset",
       );

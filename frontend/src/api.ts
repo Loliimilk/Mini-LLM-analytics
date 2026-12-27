@@ -270,6 +270,10 @@ export type ReviewIssue =
   | "measure"
   | "date_field"
   | "cutoff"
+  | "status"
+  | "grouping"
+  | "threshold"
+  | "operation"
   | "group_threshold"
   | "filter"
   | "identifier";
@@ -304,7 +308,7 @@ export function proposePlan(
   provider: Extract<PlannerInfo, { enabled: true }>,
   input: ReviewedInput,
   signal: AbortSignal,
-  focus?: QuestionFocus,
+  choices: QuestionFocus[],
 ) {
   return request<Proposal>(
     "plan",
@@ -317,8 +321,8 @@ export function proposePlan(
       signal: AbortSignal.any([signal, AbortSignal.timeout(210000)]),
       body: JSON.stringify({
         question: input.question,
-        // Local consistency check only. The reviewed question contains the clarification.
-        focus,
+        // Keep the original single-choice API. Bindings stay in the local service.
+        focus: choices.length > 1 ? choices : choices[0],
         row_definition: input.row_definition,
         // The server binds types and confirmation flags to the current revision.
         columns: input.columns.map(({ id, label, unit }) => ({

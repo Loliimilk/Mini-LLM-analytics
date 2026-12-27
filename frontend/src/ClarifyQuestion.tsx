@@ -6,6 +6,25 @@ import s from "./workspace.module.css";
 
 type Fields = ReviewedInput["columns"];
 
+const groups = {
+  measure: "calculation",
+  identifier: "calculation",
+  rows: "calculation",
+  date_field: "period",
+  cutoff: "period",
+  status: "status",
+};
+
+export function withClarification(
+  choices: QuestionFocus[],
+  next: QuestionFocus,
+) {
+  return [
+    ...choices.filter((choice) => groups[choice.kind] !== groups[next.kind]),
+    next,
+  ];
+}
+
 // Rebuild the sentence from the approved alias on every change.
 export function clarification(focus: QuestionFocus, columns: Fields) {
   if (focus.kind === "rows") return "Count rows.";
@@ -31,6 +50,15 @@ export function clarification(focus: QuestionFocus, columns: Fields) {
         "Only include rows where " + label + " is before " + focus.value + "."
       );
   }
+}
+
+// Match the API's status token on the approved alias, including paymentStatus.
+function isStatusLabel(label: string) {
+  return label
+    .replace(/([a-z])([A-Z])/g, "$1 $2")
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .includes("status");
 }
 
 function promptFor(
@@ -75,14 +103,29 @@ function promptFor(
         message:
           "The proposed filters do not match the question. Edit the question to specify the fields, exact values and boundaries.",
       };
+    case "threshold":
+      return {
+        message:
+          "What qualifies as large or long? Edit the question to give a field, a comparison and a limit, such as more than 7 days.",
+      };
+    case "grouping":
+      return {
+        message:
+          "The proposed breakdown does not match your question. Check the grouping field or use Group by locally.",
+      };
+    case "status":
     case "scope":
       return {
         kind: "status",
         fields: columns.filter(
-          (c) => c.type === "category" || c.type === "text",
+          (c) =>
+            (c.type === "category" || c.type === "text") &&
+            (issue !== "status" || isStatusLabel(c.label)),
         ),
         message:
-          "Which records should be included? Specify an exact value or edit the question to explain the rule.",
+          issue === "status"
+            ? "Which status counts as overdue? Choose its exact value or edit the question to specify the rule."
+            : "Which records should be included? Specify an exact value or edit the question to explain the rule.",
       };
     case "missing_measure":
       return {
@@ -116,11 +159,13 @@ function promptFor(
 export function ClarifyQuestion({
   proposal,
   columns,
+  choices,
   withheld,
   review,
 }: {
   proposal: Proposal;
   columns: Fields;
+  choices: QuestionFocus[];
   withheld: boolean;
   review: (focus: QuestionFocus) => void;
 }) {
@@ -129,7 +174,14 @@ export function ClarifyQuestion({
   const [value, setValue] = useState("");
   const selected = fields?.find((c) => c.id === field);
   const literal = kind === "cutoff" || kind === "status";
-  const canChoose = selected && (!literal || value.trim());
+  const previous = kind && choices.find((c) => groups[c.kind] === groups[kind]);
+  const unchanged =
+    previous &&
+    previous.kind !== "rows" &&
+    previous.kind === kind &&
+    previous.column === field &&
+    (!("value" in previous) || previous.value === value.trim());
+  const canChoose = selected && (!literal || value.trim()) && !unchanged;
   function choose() {
     if (!selected || !kind) return;
     if (kind === "cutoff" || kind === "status") {
@@ -142,6 +194,12 @@ export function ClarifyQuestion({
   return (
     <>
       <p role="status">{message}</p>
+      {previous && (
+        <p className={q.hint}>
+          Your question already includes “{clarification(previous, columns)}”
+          Choose a replacement or edit the question.
+        </p>
+      )}
       {kind && fields && fields.length > 0 && (
         <div className={q.clarify}>
           <label>
@@ -184,7 +242,10 @@ export function ClarifyQuestion({
                 : "Review clarification"}
             </button>
             {kind === "identifier" && (
-              <button onClick={() => review({ kind: "rows" })}>
+              <button
+                disabled={previous?.kind === "rows"}
+                onClick={() => review({ kind: "rows" })}
+              >
                 Count rows
               </button>
             )}

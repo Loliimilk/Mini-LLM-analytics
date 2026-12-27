@@ -23,18 +23,31 @@ import {
   type Session,
 } from "./api";
 import { PlanReview } from "./PlanReview";
-import { ClarifyQuestion, clarification } from "./ClarifyQuestion";
+import {
+  ClarifyQuestion,
+  clarification,
+  withClarification,
+} from "./ClarifyQuestion";
 import { Dialog } from "./Dialog";
 import s from "./workspace.module.css";
 import q from "./question.module.css";
 
 type Props = { session: Session; apply: (plan: Plan) => void };
+const choiceLabels = {
+  measure: "measure",
+  identifier: "identifier",
+  rows: "row count",
+  date_field: "date field",
+  cutoff: "cutoff",
+  status: "status",
+};
+
 type Draft = {
   provider: Extract<PlannerInfo, { enabled: true }>;
   columns: { id: string; label: string; selected: boolean }[];
   definition: string;
   shareUnits: boolean;
-  focus?: QuestionFocus;
+  choices: QuestionFocus[];
 };
 
 type Example = {
@@ -78,7 +91,7 @@ function Review({
   );
   const [definition, setDefinition] = useState(saved?.definition ?? "");
   const [shareUnits, setShareUnits] = useState(saved?.shareUnits ?? false);
-  const [focus, setFocus] = useState(saved?.focus);
+  const [choices, setChoices] = useState(saved?.choices ?? []);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [proposal, setProposal] = useState<Proposal>();
@@ -112,7 +125,7 @@ function Review({
   }, [session, saved, providerChanged]);
   function editQuestion() {
     if (provider?.enabled)
-      edit({ provider, columns, definition, shareUnits, focus });
+      edit({ provider, columns, definition, shareUnits, choices });
   }
   const selected = columns.flatMap(({ id, label, selected }, i) => {
     if (!selected) return [];
@@ -133,11 +146,12 @@ function Review({
   // A generated example must never silently reinsert a renamed or unchecked header.
   const source = selected.find((c) => c.id === preset?.field);
   const missingSource = !!preset?.field && !source;
-  const detail = focus && clarification(focus, selected);
+  const details = choices.map((choice) => clarification(choice, selected));
+  const missingChoice = details.includes(undefined);
   const base =
     preset?.render && source ? preset.render(source.label) : question;
   const input: ReviewedInput = {
-    question: detail ? base + " " + detail : base,
+    question: [base, ...details].filter(Boolean).join(" "),
     columns: selected,
     ...(definition.trim() ? { row_definition: definition.trim() } : {}),
   };
@@ -148,7 +162,7 @@ function Review({
     !selected.length ||
     missingSource ||
     input.question.length > 500 ||
-    (focus && !detail);
+    missingChoice;
   async function send() {
     if (!provider?.enabled || busy || blocked) return;
     const pending = new AbortController();
@@ -161,7 +175,7 @@ function Review({
         provider,
         input,
         pending.signal,
-        focus,
+        choices,
       );
       if (!pending.signal.aborted) setProposal(answer);
     } catch (err) {
@@ -213,14 +227,26 @@ function Review({
             </p>
           ) : (
             <>
-              {focus && (
+              {choices.length > 0 && (
                 <div className={q.notice}>
-                  {detail
-                    ? "Your question includes this clarification. We check the selection locally."
-                    : "Reselect the field or remove this clarification to continue."}
-                  <button onClick={() => setFocus(undefined)}>
-                    Remove clarification
-                  </button>
+                  {missingChoice
+                    ? "Reselect the field or remove its clarification to continue."
+                    : "The app checks your choices locally."}
+                  <div className={q.edits}>
+                    {choices.map((choice) => (
+                      <button
+                        key={choice.kind}
+                        onClick={() =>
+                          setChoices(choices.filter((item) => item !== choice))
+                        }
+                      >
+                        Remove{" "}
+                        {choices.length === 1
+                          ? "clarification"
+                          : choiceLabels[choice.kind]}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               )}
               <p>
@@ -281,7 +307,9 @@ function Review({
               )}
               {input.question.length > 500 && (
                 <p role="alert">
-                  Shorten the question or label to stay within 500 characters.
+                  Shorten the question or labels to stay within 500 characters.
+                  {choices.length > 0 &&
+                    " You can also remove a clarification."}
                 </p>
               )}
               <label className={q.definition}>
@@ -332,9 +360,10 @@ function Review({
             <ClarifyQuestion
               proposal={proposal}
               columns={selected}
+              choices={choices}
               withheld={selected.length < columns.length}
               review={(next) => {
-                setFocus(next);
+                setChoices(withClarification(choices, next));
                 setProposal(undefined);
               }}
             />
@@ -462,7 +491,7 @@ export function TableQuestion({
               onChange={(e) => {
                 setQuestion(e.target.value);
                 setProviderReset(false);
-                if (saved?.focus) setSaved({ ...saved, focus: undefined });
+                if (saved?.choices.length) setSaved({ ...saved, choices: [] });
               }}
             />
             {history}
@@ -484,7 +513,7 @@ export function TableQuestion({
         )}
       </section>
       {dialog === "examples" && (
-        <Dialog title="Examples" close={() => close()}>
+        <Dialog title="Examples" close={() => close(saved)}>
           <p>Choose a question to edit before sharing.</p>
           {examples.map(({ text }) => (
             <button

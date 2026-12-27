@@ -125,16 +125,27 @@ counts before you run.
 When two dates could define a period, choose the intended shared field
 and select **Review clarification**. For a count, choose distinct values
 or **Count rows**. A cutoff means strictly before the date you enter.
-The next review shows the exact sentence added to the question. Select
-**Remove clarification** to drop it. The field binding stays in the local
-API. The sentence, including any value you type, goes into the reviewed
-model request. Nothing is resubmitted until you choose **Send to model**.
+The next review shows the exact sentence added to the question. The field
+binding stays in the local API. The sentence, including any value you type,
+goes into the reviewed model request. Nothing is resubmitted until you
+choose **Send to model**.
+
+For example, **What is the total in 2024?** can require two choices.
+Choose the date field first. If the app also asks for a measure, choose
+the amount column. Review both sentences together. Changing the measure
+keeps the date. Choosing a different calculation, time condition or status
+replaces the previous choice for that part of the question.
+
+Use **Remove clarification** for one choice, or the individual removal
+buttons for multiple choices. Renaming a shared field updates the question
+and preview. Unchecking a required field blocks sending until you select
+it again or remove the choice.
 
 **Review fields** lets you add a withheld field explicitly or correct a
 label. You can also keep the field private and use the local controls.
 **Edit question** returns to the search box and retains the sharing choices,
 aliases and row description for this table revision and provider. Changing
-the question clears the previous clarification. Cancellation, switching
+the question clears previous clarifications. Cancellation, switching
 files, changing column types or switching providers clears the draft.
 Local checks can stop a request before any provider call. The dialog
 distinguishes this case from a proposal rejected after the call.
