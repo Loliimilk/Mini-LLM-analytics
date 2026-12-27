@@ -275,6 +275,24 @@ test("vehicle log supports interactive group slices and compact mobile filters",
   await expect(source(page).getByRole("row")).toHaveCount(5);
 });
 
+test("quantity totals stay unitless when a currency column is present", async ({
+  page,
+}) => {
+  await activate(page, "item,quantity,currency\nA,2,USD\nB,3,USD");
+  await measure(page, "Sum", "quantity");
+  await expect(result(page).locator("strong")).toHaveText("5");
+});
+
+test("numeric units and price can be summed independently", async ({
+  page,
+}) => {
+  await activate(page, "item,units,price\nA,2,10\nB,3,20");
+  await measure(page, "Sum", "units");
+  await expect(result(page).locator("strong")).toHaveText("5");
+  await measure(page, "Sum", "price");
+  await expect(result(page).locator("strong")).toHaveText("30");
+});
+
 test("mixed currencies require a single unit and a real zero remains visible", async ({
   page,
 }) => {
