@@ -120,7 +120,8 @@ def test_replay_and_compare_controlled_runs(runner, monkeypatch, capsys):
 def test_same_value_wrong_evidence_and_unresolved_questions(runner):
     trials, _ = live.prepare(LOCAL)
     wrong = reference(trials[2])
-    wrong["group_by"] = None
+    # Missing grouping is now caught. An invented amount threshold still reaches review.
+    wrong["filters"].append({"column": "c5", "operator": "gt", "value": "2000"})
     errors = {
         "sale": reference(trials[1]),
         "balance": wrong,

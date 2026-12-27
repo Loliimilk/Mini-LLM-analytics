@@ -154,8 +154,8 @@ current revision. The service never attaches cell samples, lists of values,
 paths, filenames, revisions or session tokens. User-entered text can still
 contain private information. Review it before submission.
 
-An optional `focus` object records one explicit user choice on a general
-table. For example, when the user selects a cutoff, the reviewed question
+The optional `focus` field records explicit choices for a general table.
+For one choice send an object. When the user selects a cutoff, the reviewed question
 includes the sentence "Only include rows where due_date is before 2026-04-01."
 The API request also carries this local constraint.
 
@@ -163,8 +163,26 @@ The API request also carries this local constraint.
 {"focus": {"kind": "cutoff", "column": "c3", "value": "2026-04-01"}}
 ```
 
+For two or three choices, send an array in the order the user made them.
+For example, the user can choose the date first and the measure next.
+
+```json
+{
+  "focus": [
+    {"kind": "date_field", "column": "c2"},
+    {"kind": "measure", "column": "c6"}
+  ]
+}
+```
+
+The client keeps one choice for the calculation (`measure`, `identifier`
+or `rows`), one for time (`date_field` or `cutoff`) and one for `status`.
+Changing a choice replaces that part only. The API rejects conflicting
+choices, invalid array lengths and references outside the shared columns.
+Omit `focus` when there is no choice.
+
 The service sends the reviewed question to the model only after local
-checks pass. It never attaches the `focus` object to the provider payload.
+checks pass. It never attaches `focus` to the provider payload.
 Each follow-up requires the current revision, provider, shared columns
 and a new explicit approval. The optional column ID must be shared.
 
@@ -183,7 +201,17 @@ date column. Unknown, stale and incompatible choices fail locally.
 The [local checks](../src/mini_llm_analytics/intent_checks.py) can return a
 null plan with a `review_issue` code and the usual `status` and `reason`.
 The codes are `missing_measure`, `measure`, `date_field`, `cutoff`,
-`group_threshold`, `filter` and `identifier`. With zero attempts the
+`status`, `grouping`, `threshold`, `operation`, `group_threshold`, `filter` and `identifier`.
+A cutoff for overdue rows can leave the status unresolved. When a shared
+status field is available, the app can ask which exact value to use.
+The `grouping` check covers explicit breakdowns such as "per branch"
+when the shared label is `branch`. A request for an unknown grouping
+such as "per manager" can also trigger a clarification. The `operation`
+check rejects plans that skip a requested conversion or a second measure.
+The `threshold` check can withhold
+a follow-up plan for phrases such as "long rentals" when the user has
+not defined a limit. It does not choose a cutoff on the user's behalf.
+With zero attempts the
 decision was local, provider latency is zero and token counts are null.
 After a model request, a blocked proposal retains its timing and usage.
 The client never receives the blocked calculation as a runnable plan.

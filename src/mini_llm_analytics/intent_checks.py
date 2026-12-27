@@ -23,6 +23,9 @@ IssueCode = Literal[
     "filter",
     "identifier",
     "status",
+    "grouping",
+    "threshold",
+    "operation",
 ]
 
 
@@ -36,6 +39,9 @@ _MEASURE = ReviewIssue("measure", "clarify", "scope")
 _DATE = ReviewIssue("date_field", "clarify", "date_field")
 _CUTOFF = ReviewIssue("cutoff", "clarify", "scope")
 _STATUS = ReviewIssue("status", "clarify", "scope")
+_GROUPING = ReviewIssue("grouping", "clarify", "scope")
+_THRESHOLD = ReviewIssue("threshold", "clarify", "scope")
+_OPERATION = ReviewIssue("operation", "unsupported", "operation")
 _FILTER = ReviewIssue("filter", "clarify", "scope")
 _IDENTIFIER = ReviewIssue("identifier", "clarify", "identifier")
 _NUMERIC = {"sum", "average", "min", "max"}
@@ -133,6 +139,11 @@ def _measure(table: TableProfile, request: PlanRequest) -> set[str] | None:
 _NUMERIC_CUE = re.compile(
     r"\b(?:sum|total|average|mean|minimum|maximum|smallest|largest|lowest|highest|how much)\b"
 )
+_PAIRED_METRICS = re.compile(
+    r"\b(sum|total|average|mean|minimum|maximum|count)\s+(?:and|&)\s+(?:the )?"
+    r"(sum|total|average|mean|minimum|maximum|count)\b"
+)
+_CONVERSION = re.compile(r"\b(?:convert(?:ed|ing)?|exchange)\b[^.?!]{0,80}\b(?:into|to|from)\b")
 _NAMED_STATUS = re.compile(
     r"""\b(?:status (?:is|equals)|with status)\s+["']?([\w-]+)["']?(?=[.?!,]|$)""",
     re.IGNORECASE,
@@ -146,6 +157,40 @@ def _status_fields(table: TableProfile, request: PlanRequest) -> set[str]:
         for key, words in _fields(table, request, "category", "text").items()
         if "status" in words
     }
+
+
+def _breakdown_mismatch(request: PlanRequest, plan: TablePlan) -> bool:
+    """Do not silently substitute another dimension for a named breakdown."""
+    cue = r"\b(?:per|for each|grouped by)\s+"
+    end = r"(?=$|[?.,!]| +(?:in|for|with|where|during|before|after|converted)\b)"
+    if re.search(cue + "year" + end, request.question, re.IGNORECASE):
+        return not plan.group_by or plan.group_by.interval != "year"
+    for field in request.columns:
+        pattern = cue + re.escape(field.label.strip()) + end
+        if re.search(pattern, request.question, re.IGNORECASE):
+            return not plan.group_by or plan.group_by.column != field.id
+    # A single unrecognized name needs confirmation. Never search unshared headers.
+    return bool(re.search(cue + r"[\w-]+" + end, request.question, re.IGNORECASE))
+
+
+def _undefined_threshold(request: PlanRequest) -> bool:
+    """Require an owner definition for relative sizes in simple English questions."""
+    text = request.question.casefold()
+    cue = re.search(r"\b(?:for|are|were|only|of|count|include) (large|small|long|short) \w+", text)
+    if not cue:
+        return False
+    status = request.choice("status")
+    if status and status.value.casefold() == cue[1]:
+        return False
+    # A shared field such as long_rental may already encode the owner's definition.
+    if any(cue[1] in _words(field.label) for field in request.columns):
+        return False
+    context = text + " " + (request.row_definition or "").casefold()
+    return not re.search(
+        r"(?:[<>]=?|\b(?:over|under|above|below|at least|at most|more than|less than|"
+        r"longer than|shorter than))\s*[$€£]?\s*\d",
+        context,
+    )
 
 
 def request_issue(table: TableProfile, request: PlanRequest) -> ReviewIssue | None:
@@ -258,19 +303,28 @@ def review_issue(table: TableProfile, request: PlanRequest, plan: TablePlan) -> 
         return issue
     q = request.question.casefold()
 
-    # A date alone must not silently drop a status explicitly named in the question.
-    if request.choice("cutoff") and not request.choice("status"):
-        named = _NAMED_STATUS.search(request.question)
-        fields = _status_fields(table, request)
-        if (
-            named
-            and fields
-            and not any(
-                f.column in fields and f.operator == "eq" and f.value == named[1]
-                for f in plan.filters
-            )
-        ):
-            return _FILTER
+    if request.focus:
+        # A single aggregate cannot represent a conversion or two separate measures.
+        pair = _PAIRED_METRICS.search(q)
+        if _CONVERSION.search(q) or (pair and pair[1] != pair[2]):
+            return _OPERATION
+        if _undefined_threshold(request):
+            return _THRESHOLD
+        if _breakdown_mismatch(request, plan):
+            return _GROUPING
+        # A date alone must not silently drop a status explicitly named in the question.
+        if request.choice("cutoff") and not request.choice("status"):
+            named = _NAMED_STATUS.search(request.question)
+            fields = _status_fields(table, request)
+            if (
+                named
+                and fields
+                and not any(
+                    f.column in fields and f.operator == "eq" and f.value == named[1]
+                    for f in plan.filters
+                )
+            ):
+                return _FILTER
 
     if not request.choice("rows", "identifier"):
         if re.search(r"\b(?:distinct|unique|how many different)\b", q):

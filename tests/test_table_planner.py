@@ -257,6 +257,7 @@ async def test_multiple_clarifications_keep_all_approvals_local_until_the_last_c
             ({"filters": [{**date_filter, "operator": "lte"}, status_filter]}, "cutoff"),
             ({"filters": [date_filter]}, "filter"),
             ({"column": "c5"}, "measure"),
+            ({"group_by": None}, "grouping"),
         ):
             replies.append({**good, **change})
             answer = (await client.post(PREFIX + "/plan", json=body)).json()
@@ -266,7 +267,7 @@ async def test_multiple_clarifications_keep_all_approvals_local_until_the_last_c
         replies.append(good)
         final = (await client.post(PREFIX + "/plan", json=body)).json()
         assert final["status"] == "review"
-        assert len(calls) == 5
+        assert len(calls) == 6
         for call in calls:
             payload = json.loads(json.loads(call.content)["messages"][1]["content"])
             assert set(payload) == {"question", "columns"}

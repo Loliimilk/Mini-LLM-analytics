@@ -138,6 +138,8 @@ def test_date_and_measure_are_both_required_even_when_their_order_changes(table)
         for code, plan in (
             ("date_field", plan_for(table, "sum", "c5", *wrong_dates, group="c1")),
             ("measure", plan_for(table, "sum", "c4", *bounds, group="c1")),
+            ("grouping", plan_for(table, "sum", "c5", *bounds, group="c6")),
+            ("grouping", plan_for(table, "sum", "c5", *bounds)),
         ):
             assert review_issue(table, req, plan).code == code
 
@@ -152,6 +154,24 @@ def test_a_choice_cannot_turn_a_hidden_measure_into_a_different_fact(table):
     assert request_issue(table, hidden).code == "missing_measure"
     tax = request_for(table, "Total tax?", focus={"kind": "measure", "column": "c4"})
     assert request_issue(table, tax).code == "missing_measure"
+
+
+@pytest.mark.parametrize(
+    "question,issue",
+    [
+        ("Total per manager?", "grouping"),
+        ("Total per account?", None),
+        ("Total grouped by account.", None),
+        ("Total for each customer?", "grouping"),
+        ("Show the sum and maximum per account.", "operation"),
+        ("Convert the total to CAD per account.", "operation"),
+        ("Total per account for converted leads?", None),
+    ],
+)
+def test_review_does_not_replace_missing_dimensions_or_operations(table, question, issue):
+    req = request_for(table, question, focus={"kind": "measure", "column": "c5"})
+    result = review_issue(table, req, plan_for(table, "sum", "c5", group="c1"))
+    assert (result.code if result else None) == issue
 
 
 def test_status_is_not_a_cutoff_and_a_cutoff_does_not_define_status(table):
@@ -192,6 +212,22 @@ def test_review_does_not_confuse_a_total_column_with_a_group_threshold(table):
     )
     assert request_issue(table, req) is None
     assert review_issue(table, req, plan_for(table, "sum", "c4", ("c5", "gt", "10"))) is None
+
+
+@pytest.mark.parametrize("phrase", ["large orders", "small deals", "long rentals", "short jobs"])
+def test_undefined_size_cannot_turn_into_all_rows_or_a_guessed_limit(table, phrase):
+    question = f"What is the total for {phrase}?"
+    focus = {"kind": "measure", "column": "c5"}
+    request = request_for(table, question, focus=focus)
+    guessed = plan_for(table, "sum", "c5", ("c4", "gt", "10"))
+    assert review_issue(table, request, plan_for(table)).code == "threshold"
+    assert review_issue(table, request, guessed).code == "threshold"
+    explicit = request_for(table, question + " Include duration over 10.", focus=focus)
+    assert review_issue(table, explicit, guessed) is None
+    defined = request_for(
+        table, question, share={"c5": "charge", "c6": phrase.replace(" ", "_")}, focus=focus
+    )
+    assert review_issue(table, defined, plan_for(table, "sum", "c5", ("c6", "eq", "A"))) is None
 
 
 def test_cutoff_accepts_equivalent_bounds_and_rejects_an_extra_day(table):
