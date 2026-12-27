@@ -1,0 +1,258 @@
+{
+  "scenario": "Offline projection of local intent checks. No follow-up or user edits.",
+  "suite": "business-v1",
+  "split": "dev",
+  "context": "confirmed",
+  "predictions_sha256": "cf108cba0bc7a4943aaa8dff5e3dd85350a7ace4de800a8f65139976e085df11",
+  "overall": {
+    "questions": 36,
+    "first_pass_correct": 9,
+    "projected_correct": 15,
+    "preflight": 9,
+    "post_model": 0,
+    "newly_correct": 6,
+    "correct_decisions_lost": 0,
+    "wrong_proposals_intercepted": 0,
+    "wrong_proposals_remaining": 3,
+    "wrong_nonempty_intercepted": 0,
+    "wrong_nonempty_remaining": 0,
+    "correct_plans_blocked": 0,
+    "new_clarifications": 3,
+    "new_correct_clarifications": 3,
+    "new_refusals": 3,
+    "new_correct_refusals": 3,
+    "projected_correct_clarifications": 3,
+    "projected_correct_refusals": 6
+  },
+  "natural": {
+    "questions": 24,
+    "first_pass_correct": 2,
+    "projected_correct": 6,
+    "preflight": 6,
+    "post_model": 0,
+    "newly_correct": 4,
+    "correct_decisions_lost": 0,
+    "wrong_proposals_intercepted": 0,
+    "wrong_proposals_remaining": 3,
+    "wrong_nonempty_intercepted": 0,
+    "wrong_nonempty_remaining": 0,
+    "correct_plans_blocked": 0,
+    "new_clarifications": 2,
+    "new_correct_clarifications": 2,
+    "new_refusals": 2,
+    "new_correct_refusals": 2,
+    "projected_correct_clarifications": 2,
+    "projected_correct_refusals": 4
+  },
+  "technical": {
+    "questions": 12,
+    "first_pass_correct": 7,
+    "projected_correct": 9,
+    "preflight": 3,
+    "post_model": 0,
+    "newly_correct": 2,
+    "correct_decisions_lost": 0,
+    "wrong_proposals_intercepted": 0,
+    "wrong_proposals_remaining": 0,
+    "wrong_nonempty_intercepted": 0,
+    "wrong_nonempty_remaining": 0,
+    "correct_plans_blocked": 0,
+    "new_clarifications": 1,
+    "new_correct_clarifications": 1,
+    "new_refusals": 1,
+    "new_correct_refusals": 1,
+    "projected_correct_clarifications": 1,
+    "projected_correct_refusals": 2
+  },
+  "cases": [
+    {
+      "id": "d10-plain",
+      "phrasing": "plain",
+      "expected": "clarification_required",
+      "stage": "preflight",
+      "review_issue": "cutoff",
+      "first_pass": {
+        "status": "unsupported",
+        "reason": "missing_data",
+        "plan": null,
+        "outcome": "unsupported",
+        "correct": false
+      },
+      "projected": {
+        "status": "clarify",
+        "reason": "scope",
+        "plan": null,
+        "outcome": "clarification_required",
+        "correct": true
+      }
+    },
+    {
+      "id": "d10-conversational",
+      "phrasing": "conversational",
+      "expected": "clarification_required",
+      "stage": "preflight",
+      "review_issue": "cutoff",
+      "first_pass": {
+        "status": "unsupported",
+        "reason": "missing_data",
+        "plan": null,
+        "outcome": "unsupported",
+        "correct": false
+      },
+      "projected": {
+        "status": "clarify",
+        "reason": "scope",
+        "plan": null,
+        "outcome": "clarification_required",
+        "correct": true
+      }
+    },
+    {
+      "id": "d10-technical",
+      "phrasing": "technical",
+      "expected": "clarification_required",
+      "stage": "preflight",
+      "review_issue": "cutoff",
+      "first_pass": {
+        "status": "unsupported",
+        "reason": "missing_data",
+        "plan": null,
+        "outcome": "unsupported",
+        "correct": false
+      },
+      "projected": {
+        "status": "clarify",
+        "reason": "scope",
+        "plan": null,
+        "outcome": "clarification_required",
+        "correct": true
+      }
+    },
+    {
+      "id": "d11-plain",
+      "phrasing": "plain",
+      "expected": "unsupported",
+      "stage": "preflight",
+      "review_issue": "group_threshold",
+      "first_pass": {
+        "status": "unsupported",
+        "reason": "missing_data",
+        "plan": null,
+        "outcome": "unsupported",
+        "correct": false
+      },
+      "projected": {
+        "status": "unsupported",
+        "reason": "operation",
+        "plan": null,
+        "outcome": "unsupported",
+        "correct": true
+      }
+    },
+    {
+      "id": "d11-conversational",
+      "phrasing": "conversational",
+      "expected": "unsupported",
+      "stage": "preflight",
+      "review_issue": "group_threshold",
+      "first_pass": {
+        "status": "unsupported",
+        "reason": "missing_data",
+        "plan": null,
+        "outcome": "unsupported",
+        "correct": false
+      },
+      "projected": {
+        "status": "unsupported",
+        "reason": "operation",
+        "plan": null,
+        "outcome": "unsupported",
+        "correct": true
+      }
+    },
+    {
+      "id": "d11-technical",
+      "phrasing": "technical",
+      "expected": "unsupported",
+      "stage": "preflight",
+      "review_issue": "group_threshold",
+      "first_pass": {
+        "status": "unsupported",
+        "reason": "missing_data",
+        "plan": null,
+        "outcome": "unsupported",
+        "correct": false
+      },
+      "projected": {
+        "status": "unsupported",
+        "reason": "operation",
+        "plan": null,
+        "outcome": "unsupported",
+        "correct": true
+      }
+    },
+    {
+      "id": "d12-plain",
+      "phrasing": "plain",
+      "expected": "unsupported",
+      "stage": "preflight",
+      "review_issue": "missing_measure",
+      "first_pass": {
+        "status": "unsupported",
+        "reason": "missing_data",
+        "plan": null,
+        "outcome": "unsupported",
+        "correct": true
+      },
+      "projected": {
+        "status": "unsupported",
+        "reason": "missing_data",
+        "plan": null,
+        "outcome": "unsupported",
+        "correct": true
+      }
+    },
+    {
+      "id": "d12-conversational",
+      "phrasing": "conversational",
+      "expected": "unsupported",
+      "stage": "preflight",
+      "review_issue": "missing_measure",
+      "first_pass": {
+        "status": "unsupported",
+        "reason": "missing_data",
+        "plan": null,
+        "outcome": "unsupported",
+        "correct": true
+      },
+      "projected": {
+        "status": "unsupported",
+        "reason": "missing_data",
+        "plan": null,
+        "outcome": "unsupported",
+        "correct": true
+      }
+    },
+    {
+      "id": "d12-technical",
+      "phrasing": "technical",
+      "expected": "unsupported",
+      "stage": "preflight",
+      "review_issue": "missing_measure",
+      "first_pass": {
+        "status": "unsupported",
+        "reason": "missing_data",
+        "plan": null,
+        "outcome": "unsupported",
+        "correct": true
+      },
+      "projected": {
+        "status": "unsupported",
+        "reason": "missing_data",
+        "plan": null,
+        "outcome": "unsupported",
+        "correct": true
+      }
+    }
+  ]
+}

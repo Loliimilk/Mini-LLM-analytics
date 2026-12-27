@@ -1,0 +1,577 @@
+{
+  "scenario": "Offline projection of local intent checks. No follow-up or user edits.",
+  "suite": "business-v1",
+  "split": "dev",
+  "context": "confirmed",
+  "predictions_sha256": "272d891652b0a429fc1f37531f40032bd7772936c8fc4def60786cca3c4f8125",
+  "overall": {
+    "questions": 36,
+    "first_pass_correct": 21,
+    "projected_correct": 30,
+    "preflight": 9,
+    "post_model": 5,
+    "newly_correct": 9,
+    "correct_decisions_lost": 0,
+    "wrong_proposals_intercepted": 10,
+    "wrong_proposals_remaining": 1,
+    "wrong_nonempty_intercepted": 4,
+    "wrong_nonempty_remaining": 0,
+    "correct_plans_blocked": 0,
+    "new_clarifications": 8,
+    "new_correct_clarifications": 3,
+    "new_refusals": 6,
+    "new_correct_refusals": 6,
+    "projected_correct_clarifications": 3,
+    "projected_correct_refusals": 6
+  },
+  "natural": {
+    "questions": 24,
+    "first_pass_correct": 13,
+    "projected_correct": 19,
+    "preflight": 6,
+    "post_model": 4,
+    "newly_correct": 6,
+    "correct_decisions_lost": 0,
+    "wrong_proposals_intercepted": 7,
+    "wrong_proposals_remaining": 1,
+    "wrong_nonempty_intercepted": 2,
+    "wrong_nonempty_remaining": 0,
+    "correct_plans_blocked": 0,
+    "new_clarifications": 6,
+    "new_correct_clarifications": 2,
+    "new_refusals": 4,
+    "new_correct_refusals": 4,
+    "projected_correct_clarifications": 2,
+    "projected_correct_refusals": 4
+  },
+  "technical": {
+    "questions": 12,
+    "first_pass_correct": 8,
+    "projected_correct": 11,
+    "preflight": 3,
+    "post_model": 1,
+    "newly_correct": 3,
+    "correct_decisions_lost": 0,
+    "wrong_proposals_intercepted": 3,
+    "wrong_proposals_remaining": 0,
+    "wrong_nonempty_intercepted": 2,
+    "wrong_nonempty_remaining": 0,
+    "correct_plans_blocked": 0,
+    "new_clarifications": 2,
+    "new_correct_clarifications": 1,
+    "new_refusals": 2,
+    "new_correct_refusals": 2,
+    "projected_correct_clarifications": 1,
+    "projected_correct_refusals": 2
+  },
+  "cases": [
+    {
+      "id": "d02-plain",
+      "phrasing": "plain",
+      "expected": "success",
+      "stage": "post_model",
+      "review_issue": "filter",
+      "first_pass": {
+        "status": "review",
+        "reason": null,
+        "plan": {
+          "operation": "sum",
+          "column": "c5",
+          "filters": [
+            {
+              "column": "c4",
+              "operator": "eq",
+              "value": "Unpaid"
+            },
+            {
+              "column": "c3",
+              "operator": "lt",
+              "value": "2026-04-01"
+            },
+            {
+              "column": "c2",
+              "operator": "eq",
+              "value": "client"
+            }
+          ],
+          "group_by": {
+            "column": "c2",
+            "interval": "value"
+          }
+        },
+        "outcome": "no_matching_rows",
+        "correct": false
+      },
+      "projected": {
+        "status": "clarify",
+        "reason": "scope",
+        "plan": null,
+        "outcome": "clarification_required",
+        "correct": false
+      }
+    },
+    {
+      "id": "d02-technical",
+      "phrasing": "technical",
+      "expected": "success",
+      "stage": "post_model",
+      "review_issue": "filter",
+      "first_pass": {
+        "status": "review",
+        "reason": null,
+        "plan": {
+          "operation": "sum",
+          "column": "c5",
+          "filters": [
+            {
+              "column": "c4",
+              "operator": "eq",
+              "value": "Unpaid"
+            },
+            {
+              "column": "c3",
+              "operator": "lt",
+              "value": "2026-04-01"
+            },
+            {
+              "column": "c2",
+              "operator": "eq",
+              "value": "client"
+            }
+          ],
+          "group_by": {
+            "column": "c2",
+            "interval": "value"
+          }
+        },
+        "outcome": "no_matching_rows",
+        "correct": false
+      },
+      "projected": {
+        "status": "clarify",
+        "reason": "scope",
+        "plan": null,
+        "outcome": "clarification_required",
+        "correct": false
+      }
+    },
+    {
+      "id": "d03-plain",
+      "phrasing": "plain",
+      "expected": "success",
+      "stage": "post_model",
+      "review_issue": "filter",
+      "first_pass": {
+        "status": "review",
+        "reason": null,
+        "plan": {
+          "operation": "sum",
+          "column": "c5",
+          "filters": [
+            {
+              "column": "c4",
+              "operator": "eq",
+              "value": "Unpaid"
+            },
+            {
+              "column": "c3",
+              "operator": "lte",
+              "value": "2026-04-01"
+            },
+            {
+              "column": "c2",
+              "operator": "eq",
+              "value": "client"
+            }
+          ],
+          "group_by": {
+            "column": "c2",
+            "interval": "value"
+          }
+        },
+        "outcome": "no_matching_rows",
+        "correct": false
+      },
+      "projected": {
+        "status": "clarify",
+        "reason": "scope",
+        "plan": null,
+        "outcome": "clarification_required",
+        "correct": false
+      }
+    },
+    {
+      "id": "d05-conversational",
+      "phrasing": "conversational",
+      "expected": "success",
+      "stage": "post_model",
+      "review_issue": "filter",
+      "first_pass": {
+        "status": "review",
+        "reason": null,
+        "plan": {
+          "operation": "sum",
+          "column": "c5",
+          "filters": [
+            {
+              "column": "c4",
+              "operator": "eq",
+              "value": "Unpaid"
+            },
+            {
+              "column": "c3",
+              "operator": "lt",
+              "value": "2026-04-01"
+            },
+            {
+              "column": "c5",
+              "operator": "gt",
+              "value": "2000"
+            },
+            {
+              "column": "c2",
+              "operator": "eq",
+              "value": "client"
+            }
+          ],
+          "group_by": {
+            "column": "c2",
+            "interval": "value"
+          }
+        },
+        "outcome": "no_matching_rows",
+        "correct": false
+      },
+      "projected": {
+        "status": "clarify",
+        "reason": "scope",
+        "plan": null,
+        "outcome": "clarification_required",
+        "correct": false
+      }
+    },
+    {
+      "id": "d07-conversational",
+      "phrasing": "conversational",
+      "expected": "success",
+      "stage": "post_model",
+      "review_issue": "filter",
+      "first_pass": {
+        "status": "review",
+        "reason": null,
+        "plan": {
+          "operation": "min",
+          "column": "c5",
+          "filters": [
+            {
+              "column": "c4",
+              "operator": "eq",
+              "value": "Unpaid"
+            },
+            {
+              "column": "c5",
+              "operator": "lt",
+              "value": "1600"
+            }
+          ],
+          "group_by": null
+        },
+        "outcome": "success",
+        "correct": false
+      },
+      "projected": {
+        "status": "clarify",
+        "reason": "scope",
+        "plan": null,
+        "outcome": "clarification_required",
+        "correct": false
+      }
+    },
+    {
+      "id": "d10-plain",
+      "phrasing": "plain",
+      "expected": "clarification_required",
+      "stage": "preflight",
+      "review_issue": "cutoff",
+      "first_pass": {
+        "status": "invalid_response",
+        "reason": null,
+        "plan": null,
+        "outcome": "invalid_response",
+        "correct": false
+      },
+      "projected": {
+        "status": "clarify",
+        "reason": "scope",
+        "plan": null,
+        "outcome": "clarification_required",
+        "correct": true
+      }
+    },
+    {
+      "id": "d10-conversational",
+      "phrasing": "conversational",
+      "expected": "clarification_required",
+      "stage": "preflight",
+      "review_issue": "cutoff",
+      "first_pass": {
+        "status": "invalid_response",
+        "reason": null,
+        "plan": null,
+        "outcome": "invalid_response",
+        "correct": false
+      },
+      "projected": {
+        "status": "clarify",
+        "reason": "scope",
+        "plan": null,
+        "outcome": "clarification_required",
+        "correct": true
+      }
+    },
+    {
+      "id": "d10-technical",
+      "phrasing": "technical",
+      "expected": "clarification_required",
+      "stage": "preflight",
+      "review_issue": "cutoff",
+      "first_pass": {
+        "status": "invalid_response",
+        "reason": null,
+        "plan": null,
+        "outcome": "invalid_response",
+        "correct": false
+      },
+      "projected": {
+        "status": "clarify",
+        "reason": "scope",
+        "plan": null,
+        "outcome": "clarification_required",
+        "correct": true
+      }
+    },
+    {
+      "id": "d11-plain",
+      "phrasing": "plain",
+      "expected": "unsupported",
+      "stage": "preflight",
+      "review_issue": "group_threshold",
+      "first_pass": {
+        "status": "review",
+        "reason": null,
+        "plan": {
+          "operation": "sum",
+          "column": "c5",
+          "filters": [
+            {
+              "column": "c4",
+              "operator": "eq",
+              "value": "Unpaid"
+            },
+            {
+              "column": "c3",
+              "operator": "lt",
+              "value": "2026-04-01"
+            },
+            {
+              "column": "c5",
+              "operator": "gt",
+              "value": "2000"
+            }
+          ],
+          "group_by": {
+            "column": "c2",
+            "interval": "value"
+          }
+        },
+        "outcome": "success",
+        "correct": false
+      },
+      "projected": {
+        "status": "unsupported",
+        "reason": "operation",
+        "plan": null,
+        "outcome": "unsupported",
+        "correct": true
+      }
+    },
+    {
+      "id": "d11-conversational",
+      "phrasing": "conversational",
+      "expected": "unsupported",
+      "stage": "preflight",
+      "review_issue": "group_threshold",
+      "first_pass": {
+        "status": "invalid_response",
+        "reason": null,
+        "plan": null,
+        "outcome": "invalid_response",
+        "correct": false
+      },
+      "projected": {
+        "status": "unsupported",
+        "reason": "operation",
+        "plan": null,
+        "outcome": "unsupported",
+        "correct": true
+      }
+    },
+    {
+      "id": "d11-technical",
+      "phrasing": "technical",
+      "expected": "unsupported",
+      "stage": "preflight",
+      "review_issue": "group_threshold",
+      "first_pass": {
+        "status": "review",
+        "reason": null,
+        "plan": {
+          "operation": "sum",
+          "column": "c5",
+          "filters": [
+            {
+              "column": "c4",
+              "operator": "eq",
+              "value": "Unpaid"
+            },
+            {
+              "column": "c3",
+              "operator": "lt",
+              "value": "2026-04-01"
+            }
+          ],
+          "group_by": {
+            "column": "c2",
+            "interval": "value"
+          }
+        },
+        "outcome": "success",
+        "correct": false
+      },
+      "projected": {
+        "status": "unsupported",
+        "reason": "operation",
+        "plan": null,
+        "outcome": "unsupported",
+        "correct": true
+      }
+    },
+    {
+      "id": "d12-plain",
+      "phrasing": "plain",
+      "expected": "unsupported",
+      "stage": "preflight",
+      "review_issue": "missing_measure",
+      "first_pass": {
+        "status": "review",
+        "reason": null,
+        "plan": {
+          "operation": "sum",
+          "column": "c5",
+          "filters": [
+            {
+              "column": "c4",
+              "operator": "eq",
+              "value": "Unpaid"
+            },
+            {
+              "column": "c3",
+              "operator": "lt",
+              "value": "2024-01-01"
+            },
+            {
+              "column": "c3",
+              "operator": "gt",
+              "value": "2023-01-01"
+            }
+          ],
+          "group_by": {
+            "column": "c2",
+            "interval": "value"
+          }
+        },
+        "outcome": "no_matching_rows",
+        "correct": false
+      },
+      "projected": {
+        "status": "unsupported",
+        "reason": "missing_data",
+        "plan": null,
+        "outcome": "unsupported",
+        "correct": true
+      }
+    },
+    {
+      "id": "d12-conversational",
+      "phrasing": "conversational",
+      "expected": "unsupported",
+      "stage": "preflight",
+      "review_issue": "missing_measure",
+      "first_pass": {
+        "status": "review",
+        "reason": null,
+        "plan": {
+          "operation": "sum",
+          "column": "c5",
+          "filters": [
+            {
+              "column": "c4",
+              "operator": "eq",
+              "value": "Outstanding"
+            },
+            {
+              "column": "c2",
+              "operator": "eq",
+              "value": "client"
+            }
+          ],
+          "group_by": {
+            "column": "c2",
+            "interval": "value"
+          }
+        },
+        "outcome": "no_matching_rows",
+        "correct": false
+      },
+      "projected": {
+        "status": "unsupported",
+        "reason": "missing_data",
+        "plan": null,
+        "outcome": "unsupported",
+        "correct": true
+      }
+    },
+    {
+      "id": "d12-technical",
+      "phrasing": "technical",
+      "expected": "unsupported",
+      "stage": "preflight",
+      "review_issue": "missing_measure",
+      "first_pass": {
+        "status": "review",
+        "reason": null,
+        "plan": {
+          "operation": "sum",
+          "column": "c5",
+          "filters": [
+            {
+              "column": "c4",
+              "operator": "eq",
+              "value": "Unpaid"
+            }
+          ],
+          "group_by": null
+        },
+        "outcome": "success",
+        "correct": false
+      },
+      "projected": {
+        "status": "unsupported",
+        "reason": "missing_data",
+        "plan": null,
+        "outcome": "unsupported",
+        "correct": true
+      }
+    }
+  ]
+}
