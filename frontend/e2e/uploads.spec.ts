@@ -332,16 +332,113 @@ test("row and group paging are independent and failed changes preserve the last 
   await expect(source(page).getByRole("cell", { name: "false" })).toHaveCount(
     3,
   );
+  const queries: Plan[] = [];
+  page.on("request", (req) => {
+    if (req.url().endsWith("/query")) queries.push(req.postDataJSON());
+  });
   await page.route("**/api/v1/query", (route) => route.abort(), { times: 1 });
   await measure(page, "Maximum", "score");
   await expect(page.getByRole("alert")).toContainText(
-    "Could not apply changes",
+    "The previous result is still shown.",
   );
   await expect(page.getByText("11–13 of 13 rows")).toBeVisible();
-  await measure(page, "Maximum", "score");
+  await expect(result(page).locator("strong").first()).toHaveText("13");
+  await button(page, "Retry calculation").click();
   await expect(result(page).locator("strong").first()).toHaveText("26");
+  expect(queries).toHaveLength(2);
+  expect(queries[1]).toEqual(queries[0]);
   await expect(page.getByRole("alert")).toHaveCount(0);
   await expect(page.getByText("1–10 of 13 rows")).toBeVisible();
+});
+
+test("reset discards a failed calculation and keeps successful history", async ({
+  page,
+}) => {
+  await activate(page, text);
+  await measure(page, "Count rows");
+  await expect(result(page).locator("strong")).toHaveText("4");
+  await page.route("**/api/v1/query", (route) => route.abort(), { times: 1 });
+  await measure(page, "Sum", "repair_cost");
+  await expect(button(page, "Retry calculation")).toBeVisible();
+  await button(page, "Reset").click();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(result(page)).toHaveCount(0);
+  await button(page, "History").click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText("1 calculation")).toBeVisible();
+  await expect(dialog.getByText("Row count")).toBeVisible();
+});
+
+test("a revision change during a failed request prevents retrying the old plan", async ({
+  page,
+}) => {
+  await activate(page, text);
+  await measure(page, "Count rows");
+  await expect(result(page).locator("strong")).toHaveText("4");
+  await page.route(
+    "**/api/v1/query",
+    async (route) => {
+      // Simulate a competing edit while the browser loses the calculation response.
+      const request = route.request();
+      const edit = await route.fetch({
+        url: new URL("table", request.url()).href,
+        method: "PATCH",
+        postData: {
+          revision: request.postDataJSON().revision,
+          column: "c4",
+          reading: "Text",
+        },
+      });
+      expect(edit.status()).toBe(200);
+      await route.abort();
+    },
+    { times: 1 },
+  );
+  await measure(page, "Sum", "repair_cost");
+  const stale = page.waitForResponse("**/api/v1/query");
+  await button(page, "Retry calculation").click();
+  expect((await stale).status()).toBe(409);
+  await expect(button(page, "Retry calculation")).toHaveCount(0);
+  await button(page, "Refresh table").click();
+  await expect(button(page, "Edit repair_cost")).toContainText("Text");
+  await expect(result(page)).toHaveCount(0);
+  await button(page, "History").click();
+  await expect(page.getByText("No calculations yet")).toBeVisible();
+});
+
+test("a stale calculation requires a rebuild even if the revision is unchanged", async ({
+  page,
+}) => {
+  await activate(page, text);
+  await measure(page, "Count rows");
+  await expect(result(page).locator("strong")).toHaveText("4");
+  let queries = 0;
+  page.on("request", (req) => {
+    if (req.url().endsWith("/query")) queries++;
+  });
+  await page.route(
+    "**/api/v1/query",
+    (route) =>
+      route.fulfill({ status: 409, json: { message: "Refresh the profile." } }),
+    { times: 1 },
+  );
+  await measure(page, "Sum", "repair_cost");
+  await expect(page.getByRole("alert")).toContainText("Refresh the profile.");
+  await expect(button(page, "Retry calculation")).toHaveCount(0);
+  const profile = page.waitForResponse(
+    (res) => res.url().endsWith("/table") && res.request().method() === "GET",
+  );
+  await button(page, "Refresh table").click();
+  expect((await profile).status()).toBe(200);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { name: "Table overview" }),
+  ).toBeVisible();
+  await expect(result(page)).toHaveCount(0);
+  expect(queries).toBe(1);
+  await measure(page, "Sum", "repair_cost");
+  await expect(result(page).locator("strong")).toHaveText("1,200");
+  expect(queries).toBe(2);
 });
 
 test("upload history restores grouped filters via the API, survives reset and clears on a new revision", async ({
@@ -385,8 +482,12 @@ test("upload history restores grouped filters via the API, survives reset and cl
     "Distinct values",
   );
   await page.keyboard.press("Escape");
+  await page.route("**/api/v1/query", (route) => route.abort(), { times: 1 });
+  await measure(page, "Sum", "repair_cost");
+  await expect(button(page, "Retry calculation")).toBeVisible();
   await button(page, "Edit repair_cost").click();
   await button(page, "Confirm type").click();
+  await expect(button(page, "Retry calculation")).toHaveCount(0);
   await button(page, "History").click();
   await expect(dialog.getByText("No calculations yet")).toBeVisible();
 });
@@ -448,14 +549,18 @@ test("upload history is isolated across same-name files and expires with the ses
   await page.keyboard.press("Escape");
   await measure(page, "Sum", "distance");
   await expect(result(page)).toContainText("89");
+  await page.route("**/api/v1/query", (route) => route.abort(), { times: 1 });
+  await measure(page, "Count rows");
+  await expect(button(page, "Retry calculation")).toBeVisible();
   await page.route(
     "**/api/v1/query",
     (route) =>
       route.fulfill({ status: 401, json: { message: "Session expired." } }),
     { times: 1 },
   );
-  await measure(page, "Count rows");
+  await button(page, "Retry calculation").click();
   await expect(page.getByRole("alert")).toContainText("Session expired");
+  await expect(button(page, "Retry calculation")).toHaveCount(0);
   await expect(button(page, "History")).toHaveCount(0);
   await expect(source(page)).toHaveCount(0);
   await button(page, "Return to sample").click();
@@ -561,9 +666,18 @@ test("AI review shares only approved fields and runs the plan through the local 
   await dialog.getByText("Column types (1 inferred)").click();
   await expect(dialog).toContainText("Shared as cost");
   expect(queries).toBe(0);
+  await page.route(
+    "**/api/v1/query",
+    (route) =>
+      route.fulfill({ status: 503, json: { message: "Try again later." } }),
+    { times: 1 },
+  );
   await button(page, "Run calculation").click();
+  await expect(page.getByRole("alert")).toContainText("Try again later.");
+  await button(page, "Retry calculation").click();
   await expect(result(page).locator("strong")).toHaveText("400");
-  expect(queries).toBe(1);
+  expect(queries).toBe(2);
+  expect(calls).toBe(1);
   await button(page, "Reset").click();
   await button(page, "History").click();
   await dialog.getByRole("button", { name: /Average of repair_cost/ }).click();

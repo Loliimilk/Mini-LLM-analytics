@@ -7,6 +7,7 @@ import {
   Settings2,
 } from "lucide-react";
 import {
+  ApiError,
   closeTable,
   getProfile,
   messageFor,
@@ -35,6 +36,20 @@ import a from "./analysis.module.css";
 const pageSize = 10;
 const count = (n: number) => n.toLocaleString("en-US");
 
+type CalculationFailure = { message: string } & (
+  { action: "retry"; plan: Plan } | { action: "refresh" | "dismiss" }
+);
+
+function calculationFailure(err: unknown, plan: Plan): CalculationFailure {
+  const message = messageFor(err);
+  if (err instanceof ApiError) {
+    if (err.status === 409) return { message, action: "refresh" };
+    if (err.status < 500 && err.status !== 408 && err.status !== 429)
+      return { message, action: "dismiss" };
+  }
+  return { message, action: "retry", plan };
+}
+
 function TableRows({
   session,
   edit,
@@ -46,7 +61,7 @@ function TableRows({
   plan: Plan;
   total: number;
   edit: (column: Column) => void;
-  refresh: () => void;
+  refresh: () => Promise<void>;
 }) {
   const [offset, setOffset] = useState(0);
   const [page, setPage] = useState<{ rows: Row[]; offset: number }>();
@@ -73,7 +88,11 @@ function TableRows({
     return (
       <div className={s.failure} role="alert">
         {error}
-        <button onClick={refresh}>Refresh table</button>
+        <button
+          onClick={() => refresh().catch((err) => setError(messageFor(err)))}
+        >
+          Refresh table
+        </button>
       </div>
     );
   const busy = page?.offset !== offset;
@@ -178,7 +197,7 @@ function Analysis({
 }: {
   session: Session;
   edit: (column: Column) => void;
-  refresh: () => void;
+  refresh: () => Promise<void>;
   review: () => void;
   fileName: string;
 }) {
@@ -187,21 +206,37 @@ function Analysis({
   const [initial] = useState(() => basePlan(profile));
   const [report, setReport] = useState<{ plan: Plan; result: Calculation }>();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [failure, setFailure] = useState<CalculationFailure>();
   const missing = profile.columns.reduce((sum, c) => sum + c.missing, 0);
   const reviewed = profile.columns.filter((c) => c.confirmed).length;
   const plan = report?.plan ?? initial;
   const key = JSON.stringify(plan);
   const total = report?.result.matched_rows ?? profile.total_rows;
+  function reset() {
+    setReport(undefined);
+    setFailure(undefined);
+  }
+  async function refreshStalePlan() {
+    setBusy(true);
+    try {
+      await refresh();
+      // Even if the revision is unchanged, a rejected plan must be rebuilt.
+      reset();
+    } catch (err) {
+      setFailure({ action: "refresh", message: messageFor(err) });
+    } finally {
+      setBusy(false);
+    }
+  }
   async function run(next: Plan) {
     setBusy(true);
-    setError("");
+    setFailure(undefined);
     try {
       const result = await calculate(session, next);
       setReport({ plan: next, result });
       history.record(tableEntry(profile, next, result));
     } catch (err) {
-      setError(messageFor(err));
+      setFailure(calculationFailure(err, next));
     } finally {
       setBusy(false);
     }
@@ -211,13 +246,25 @@ function Analysis({
       {busy && (
         <div className={s.progress} role="status" aria-label="Calculating" />
       )}
-      {error && (
+      {failure && (
         <div className={s.failure} role="alert">
-          Could not apply changes. {error}
-          <button onClick={refresh}>Refresh table</button>
+          <span>
+            Could not apply changes. {failure.message}
+            {report && " The previous result is still shown."}
+          </span>
+          {failure.action === "dismiss" ? (
+            <button onClick={() => setFailure(undefined)}>Dismiss</button>
+          ) : failure.action === "retry" &&
+            failure.plan.revision === profile.revision ? (
+            <button onClick={() => run(failure.plan)}>Retry calculation</button>
+          ) : (
+            <button disabled={busy} onClick={refreshStalePlan}>
+              Refresh table
+            </button>
+          )}
         </div>
       )}
-      <section inert={busy} aria-busy={busy}>
+      <section inert={busy || failure?.action === "refresh"} aria-busy={busy}>
         <TableQuestion
           session={session}
           apply={run}
@@ -239,14 +286,7 @@ function Analysis({
                 <>
                   {count(total)} of {count(profile.total_rows)}{" "}
                   {profile.total_rows === 1 ? "row" : "rows"}
-                  <button
-                    onClick={() => {
-                      setReport(undefined);
-                      setError("");
-                    }}
-                  >
-                    Reset
-                  </button>
+                  <button onClick={reset}>Reset</button>
                 </>
               ) : (
                 <>
@@ -332,14 +372,14 @@ export function TableWorkspace({
   }, [file]);
 
   async function refresh() {
-    try {
-      const current = await getProfile(session);
-      setError("");
-      setSession({ ...session, profile: current });
-      setNotice("");
-    } catch (err) {
-      setError(messageFor(err));
-    }
+    const current = await getProfile(session);
+    setError("");
+    setSession({ ...session, profile: current });
+    setNotice("");
+  }
+  function refreshAfterEdit() {
+    close();
+    void refresh().catch((err) => setError(messageFor(err)));
   }
   function close() {
     setPanel(undefined);
@@ -361,7 +401,7 @@ export function TableWorkspace({
         {!expired && error && (
           <div className={s.failure} role="alert">
             {error}
-            <button onClick={refresh}>Try again</button>
+            <button onClick={refreshAfterEdit}>Try again</button>
           </div>
         )}
         {expired ? (
@@ -431,10 +471,7 @@ export function TableWorkspace({
           column={panel}
           session={session}
           close={close}
-          refresh={() => {
-            close();
-            void refresh();
-          }}
+          refresh={refreshAfterEdit}
           saved={(updated) => {
             setSession({ ...session, profile: updated });
             setNotice(
