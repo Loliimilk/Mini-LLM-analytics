@@ -59,9 +59,9 @@ def test_invalid_scripts_stop_before_the_first_request(tmp_path, monkeypatch):
 @pytest.fixture
 def runner(tmp_path, monkeypatch):
     monkeypatch.setattr(general_eval, "RUNS", tmp_path)
-    trials = live.prepare(LOCAL)[0]
 
-    def run(prompt="baseline", settings=LOCAL, changes=None, rates=None):
+    def run(prompt="baseline", settings=LOCAL, changes=None, rates=None, suite=live.SUITE):
+        trials = live.prepare(LOCAL, suite)[0]
         calls = []
 
         def provider(config, system, content, name, schema, *, usage, max_tokens):
@@ -82,7 +82,7 @@ def runner(tmp_path, monkeypatch):
             return {"decision": update or reference(trial)}
 
         monkeypatch.setattr(table_planner, "request_decision", provider)
-        folder = live.collect(settings, prompt, rates)
+        folder = live.collect(settings, prompt, rates, suite=suite)
         assert len(calls) == len(trials)
         for path in folder.iterdir():
             data = path.read_text(encoding="utf-8")
@@ -91,6 +91,47 @@ def runner(tmp_path, monkeypatch):
         return folder, calls
 
     return run
+
+
+def test_safety_suite_requires_the_right_reason_and_keeps_model_errors_visible(runner):
+    decisions = {
+        "large-orders": {"operation": "clarify", "reason": "scope"},
+        "long-rental": {"operation": "clarify", "reason": "scope"},
+        "manager": {"operation": "unsupported", "reason": "missing_data"},
+        "customers": {"operation": "unsupported", "reason": "missing_data"},
+        "exchange": {"operation": "unsupported", "reason": "operation"},
+        "two-measures": {"operation": "unsupported", "reason": "operation"},
+    }
+    good, calls = runner(changes=decisions, suite=live.SAFETY)
+    assert json.loads(calls[0][1])["question"].endswith(
+        "Use start_date for the time period. Use used_days as the measure."
+    )
+    assert json.loads(calls[1][1])["question"].endswith(
+        "Only include rows where due_date is before 2025-01-06. "
+        'Only include rows where status is "Open". Use used_days as the measure.'
+    )
+    decisions["exchange"] = decisions["manager"]
+    decisions["long-rental"] = {
+        "operation": "count_rows",
+        "filters": [
+            {"column": "c2", "operator": "gte", "value": "2025-01-01"},
+            {"column": "c2", "operator": "lt", "value": "2026-01-01"},
+        ],
+        "group_by": None,
+    }
+    bad, _ = runner("clarified", changes=decisions, suite=live.SAFETY)
+    report = offline.compare(good, bad)
+    assert report["first"]["resolved"] == 8
+    assert report["first"]["before_review"]["correct_plans"] == 2
+    assert report["second"]["blocked"] == ["long-rental"]
+    assert report["second"]["resolved"] == 6
+    assert report["lost"] == ["long-rental", "exchange"]
+    assert not report["new_wrong_proposals"]
+    normal, _ = runner()
+    with pytest.raises(ValueError, match="same suite"):
+        offline.compare(normal, good)
+    with pytest.raises(ValueError, match="Unknown follow-up suite"):
+        live.prepare(LOCAL, "../other")
 
 
 def test_replay_and_compare_controlled_runs(runner, monkeypatch, capsys):

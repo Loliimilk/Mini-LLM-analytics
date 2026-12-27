@@ -1,4 +1,4 @@
-"""Collect one reviewed follow-up per synthetic question on a local chat model."""
+"""Collect one decision after reviewed choices on a local chat model."""
 
 import argparse
 import json
@@ -14,6 +14,7 @@ from mini_llm_analytics.table_planner import PlanRequest, model_input
 
 ROOT = Path("evals/followup-v1")
 SUITE = "followup-v1"
+SAFETY = "followup-safety-v1"
 PROMPTS = {"baseline": BUSINESS_PROMPTS["baseline"], "clarified": ROOT / "clarified.txt"}
 TABLES = {
     "vehicles": Path("evals/general/vehicles.csv"),
@@ -21,6 +22,27 @@ TABLES = {
     "orders": Path("evals/reports/intent-review-2026-12-27/orders.csv"),
     "rentals": ROOT / "rentals.csv",
 }
+
+
+def _choice(choice, ids):
+    """Mirror the review form. The model sees only the approved sentence."""
+    kind, label = choice["kind"], choice["choice"]
+    focus = {"kind": kind, "column": ids[label]}
+    if kind == "cutoff":
+        focus["value"] = choice["before"]
+        detail = f"Only include rows where {label} is before {choice['before']}."
+    elif kind == "measure":
+        detail = f"Use {label} as the measure."
+    elif kind == "date_field":
+        detail = f"Use {label} for the time period."
+    elif kind == "status":
+        focus["value"] = choice["value"]
+        detail = (
+            f"Only include rows where {label} is {json.dumps(choice['value'], ensure_ascii=False)}."
+        )
+    else:
+        raise ValueError("Unknown scripted choice")
+    return focus, detail
 
 
 def _trial(case, table, settings) -> Trial:
@@ -33,39 +55,38 @@ def _trial(case, table, settings) -> Trial:
         row_definition=case["row"],
         columns=[{"id": ids[name], "label": name} for name in case["share"]],
     )
-    first = PlanRequest(question=case["question"], **base)
-    first.check_approval(settings)
-    model_input(table, first)
-    issue = request_issue(table, first)
-    kind, label = case["kind"], case["choice"]
-    if not issue or issue.status != "clarify" or issue.code != kind:
-        raise ValueError("Expected a local clarification before the first provider call")
-
-    # Mirror the visible sentences in ClarifyQuestion.tsx. The focus stays local.
-    focus = {"kind": kind, "column": ids[label]}
-    if kind == "cutoff":
-        focus["value"] = case["before"]
-        detail = f"Only include rows where {label} is before {case['before']}."
-    elif kind == "measure":
-        detail = f"Use {label} as the measure."
-    elif kind == "date_field":
-        detail = f"Use {label} for the time period."
-    else:
-        raise ValueError("Unknown scripted choice")
-    request = PlanRequest(question=f"{first.question} {detail}", focus=focus, **base)
+    request = PlanRequest(question=case["question"], **base)
+    choices = []
+    for step in case.get("choices", [case]):
+        request.check_approval(settings)
+        model_input(table, request)
+        issue = request_issue(table, request)
+        if not issue or issue.status != "clarify" or issue.code != step["kind"]:
+            raise ValueError("Expected a local clarification before the first provider call")
+        focus, detail = _choice(step, ids)
+        choices.append(focus)
+        request = PlanRequest(
+            question=f"{request.question} {detail}",
+            focus=choices if len(choices) > 1 else focus,
+            **base,
+        )
     request.check_approval(settings)
     model_input(table, request)
-    if request_issue(table, request):
+    if not choices or request_issue(table, request):
         raise ValueError("Follow-up still requires local clarification")
     return Trial(case, table, request)
 
 
-def prepare(settings: Settings) -> tuple[list[Trial], dict]:
+def prepare(settings: Settings, suite: str = SUITE) -> tuple[list[Trial], dict]:
     """Validate all scripted choices before collection. Only the CSV allowlist is readable."""
+    if suite not in {SUITE, SAFETY}:
+        raise ValueError("Unknown follow-up suite")
+    paths = TABLES if suite == SUITE else {key: TABLES[key] for key in ("orders", "rentals")}
     tables = {
-        key: profile_table(read_table(path.read_bytes(), path.name)) for key, path in TABLES.items()
+        key: profile_table(read_table(path.read_bytes(), path.name)) for key, path in paths.items()
     }
-    text = (ROOT / "cases.jsonl").read_text(encoding="utf-8")
+    root = ROOT if suite == SUITE else ROOT.with_name(SAFETY)
+    text = (root / "cases.jsonl").read_text(encoding="utf-8")
     inputs = {}
     trials = []
     for line in text.splitlines():
@@ -79,26 +100,28 @@ def prepare(settings: Settings) -> tuple[list[Trial], dict]:
     if not trials:
         raise ValueError("Empty follow-up suite")
     return trials, {
-        "suite": SUITE,
+        "suite": suite,
         "cases_sha256": digest(text),
         "inputs_sha256": inputs,
-        "tables_sha256": {k: digest(p.read_text(encoding="utf-8")) for k, p in TABLES.items()},
+        "tables_sha256": {k: digest(p.read_text(encoding="utf-8")) for k, p in paths.items()},
     }
 
 
-def collect(settings: Settings, prompt: str, rates: tuple[float, float] | None = None) -> Path:
+def collect(
+    settings: Settings, prompt: str, rates: tuple[float, float] | None = None, *, suite: str = SUITE
+) -> Path:
     if not settings.local:
         raise ValueError("This comparison requires a local endpoint")
     if prompt not in PROMPTS:
         raise ValueError("Unknown follow-up prompt")
     if rates is not None and any(not math.isfinite(rate) or rate < 0 for rate in rates):
         raise ValueError("Rates must be finite and non-negative")
-    trials, fingerprints = prepare(settings)
+    trials, fingerprints = prepare(settings, suite)
     return collect_trials(
         settings,
         trials,
         {**fingerprints, "prompt": prompt},
-        suite=f"{SUITE}-{prompt}",
+        suite=f"{suite}-{prompt}",
         split="dev",
         system=PROMPTS[prompt].read_text(encoding="utf-8").rstrip("\n"),
         rates=rates,
@@ -108,12 +131,13 @@ def collect(settings: Settings, prompt: str, rates: tuple[float, float] | None =
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--suite", choices=(SUITE, SAFETY), default=SUITE)
     parser.add_argument("--prompt", required=True, choices=PROMPTS)
     parser.add_argument("--usd-per-million", nargs=2, type=float, metavar=("INPUT", "OUTPUT"))
     args = parser.parse_args()
     try:
         rates = tuple(args.usd_per_million) if args.usd_per_million else None
-        collect(load_settings(), args.prompt, rates)
+        collect(load_settings(), args.prompt, rates, suite=args.suite)
     except ValueError as exc:
         parser.error(str(exc))
 

@@ -1,0 +1,43 @@
+{
+  "started_utc": "2026-12-27T05:56:31.867667+00:00",
+  "split": "dev",
+  "questions": 8,
+  "model": "qwen3.5:4b",
+  "local_endpoint": true,
+  "temperature": 0,
+  "max_tokens": 768,
+  "max_retries": 1,
+  "reasoning_effort": "none",
+  "python": "3.12.16",
+  "usd_per_million_input_output": null,
+  "prompt_sha256": "443eda13730e7a43840edfe93a1ccd5b99be310f40a3a0cb9c27292d3d3aeac6",
+  "schema_sha256": "c7f184c3e7ecca49838fdf46f466326e3ef23a66f0009e7478337d3fcdd72bdb",
+  "source_sha256": {
+    "planner.py": "a4810fe7c2b65077f454d5f02b29d8e66cfc55aef7d46ab9b90e3ab453a7f78a",
+    "table_planner.py": "21fb60df0c37984ddfbb2adb52eea6e1f41743283f7dca36e8b36791492e746c",
+    "general_eval.py": "0757d4a177a21aab237b6190a7bccb525b6058641278d3d41f79898f0a94814a",
+    "profiler.py": "c6a22c3bc09335438b1d42e3e061abe512ae65ae9c93500596983536373f5d5f",
+    "table_executor.py": "2c6382a9d00b1262d882b51a812d816ae97f059349eaa55d6c411177f5e52093",
+    "schemas.py": "fb740bf0d4f75c2aa93b37d24695addcdc32d606eb2e9495d73a316f6fcfaa55",
+    "followup_eval.py": "14ac2fd007bad86bf3f572430da7d7d7fe486965ff9fd84e125d877efa9fe56f",
+    "intent_checks.py": "46bf236f1051458afa4a8b61c09ce10440ee47b6501258d62bfce77eea3b8979",
+    "category_checks.py": "cb246fdcd6dfc6619f1aa75c98cec4cfdaecf9417410564b568108ebd05d69a1"
+  },
+  "suite": "followup-safety-v1",
+  "cases_sha256": "0125a297222ff1b17e06e0d27173204992cdea58d9eda7ee2d6615074ae5e78c",
+  "inputs_sha256": {
+    "period-total": "20dec23e5825ea403eecd1619d5de330af96b59930e5a66a47f7bb105e784456",
+    "overdue-total": "c8a75e9ac90d9e29ffe3622de079087299bd1754fed7414e1196a67458829391",
+    "large-orders": "b844a09b8f69134e0a67ca6319600106f9ea7b6c361f4c3f1765999ca3e0ca42",
+    "long-rental": "d0d626ff02af3ae07bd48eaeabaaae3a346e9759de012bd6776da1fc916ee9c3",
+    "manager": "4a71a6121a5fa6888fd14f5a6f861bd67fa45751a0699bcc91f4eb223cab72fc",
+    "customers": "d65cc38e689fec0d1b2386d06c3e7dcaf81a65868832bc589bb18ef606d279c3",
+    "exchange": "2431eb05bdf7eac75d3c8f8facb9f4304b98e4ffdc50d2cd2a6a436099ccd4fe",
+    "two-measures": "e434fc621fdbe79a3fdc635569620c25283f225ba1bd8dbf59ac5c94ae9e63d3"
+  },
+  "tables_sha256": {
+    "orders": "77c39d9cbd331674f18d2b2ff401ce2e73072a0539a64cc5fc2a32fd4c905d27",
+    "rentals": "7d5ddbe88ce74bb1e59cb186cf85f2d98f2cf4b3a765e6d087e6cf1f5fcba73f"
+  },
+  "prompt": "baseline"
+}

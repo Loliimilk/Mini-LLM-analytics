@@ -7,7 +7,7 @@ from pathlib import Path
 
 from mini_llm_analytics.category_checks import category_checks
 from mini_llm_analytics.config import Settings
-from mini_llm_analytics.followup_eval import PROMPTS, SUITE, prepare
+from mini_llm_analytics.followup_eval import PROMPTS, SAFETY, prepare
 from mini_llm_analytics.general_eval import digest
 from mini_llm_analytics.general_score import score_predictions, summarize
 from mini_llm_analytics.intent_checks import review_issue
@@ -28,7 +28,7 @@ def _replay(folder: Path) -> tuple[dict, dict]:
         or any(type(r) not in (int, float) or not math.isfinite(r) or r < 0 for r in rates)
     ):
         raise ValueError("Invalid token rates")
-    trials, fingerprints = prepare(Settings("http://127.0.0.1", "offline", ""))
+    trials, fingerprints = prepare(Settings("http://127.0.0.1", "offline", ""), manifest["suite"])
     fingerprints.update(
         split="dev",
         prompt_sha256=digest(PROMPTS[prompt].read_text(encoding="utf-8").rstrip("\n")),
@@ -60,7 +60,7 @@ def _replay(folder: Path) -> tuple[dict, dict]:
             "resolved": row["correct"] and not issue,
             "wrong_proposal": pred.status == "review" and not row["correct"] and not issue,
         }
-    return manifest, {
+    result = {
         "model": model,
         "prompt": prompt,
         "reasoning_effort": manifest["reasoning_effort"],
@@ -73,6 +73,11 @@ def _replay(folder: Path) -> tuple[dict, dict]:
         "blocked": [k for k, v in cases.items() if v["review_issue"]],
         "cases": cases,
     }
+    if manifest["suite"] == SAFETY:
+        result["before_review"]["incorrect_proposals"] = [
+            p.id for p, row in pairs if p.status == "review" and not row["correct"]
+        ]
+    return manifest, result
 
 
 def compare(first: Path, second: Path | None = None) -> dict:
@@ -80,6 +85,8 @@ def compare(first: Path, second: Path | None = None) -> dict:
     if second is None:
         return before
     right, after = _replay(second)
+    if left["suite"] != right["suite"]:
+        raise ValueError("Compare only runs of the same suite")
     if left["started_utc"] == right["started_utc"]:
         raise ValueError("Choose two distinct runs")
     if left["source_sha256"] != right["source_sha256"]:
@@ -100,7 +107,7 @@ def compare(first: Path, second: Path | None = None) -> dict:
         if b["wrong_proposal"] and not a["wrong_proposal"]:
             changes["new_wrong_proposals"].append(key)
     return {
-        "suite": SUITE,
+        "suite": left["suite"],
         "comparison": axis if left[axis] != right[axis] else "repeat",
         "first": before,
         "second": after,
