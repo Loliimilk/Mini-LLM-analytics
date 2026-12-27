@@ -3,6 +3,8 @@
 import json
 from pathlib import Path
 
+import pytest
+
 from mini_llm_analytics.category_eval import assess
 from mini_llm_analytics.config import Settings
 from mini_llm_analytics.general_eval import BUSINESS_PROMPTS, digest, prepare
@@ -17,6 +19,7 @@ def prompt_hash(path):
     return digest(path.read_text(encoding="utf-8").rstrip("\n"))
 
 
+@pytest.mark.replay(ROOT / "dev-raw/predictions.jsonl", ROOT / "dev-confirmed/predictions.jsonl")
 def test_replay_prompt_comparison():
     for context in ("raw", "confirmed"):
         pair = []
@@ -39,6 +42,7 @@ def test_replay_prompt_comparison():
         assert pair[0] == pair[1]
 
 
+@pytest.mark.replay(ROOT / "probes.jsonl", ROOT / "repeats.jsonl", ROOT / "guarded.jsonl")
 def test_replay_development_probes_and_repeats():
     trials, inputs = prepare(
         "dev", Settings("http://127.0.0.1", "offline", ""), context="confirmed"

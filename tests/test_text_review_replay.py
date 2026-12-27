@@ -3,6 +3,8 @@
 import json
 from pathlib import Path
 
+import pytest
+
 from mini_llm_analytics.category_checks import text_checks, text_spelling
 from mini_llm_analytics.config import Settings
 from mini_llm_analytics.followup_eval import CHECK, prepare
@@ -28,6 +30,7 @@ def simulate(table, prediction):
     return [w.status for w in warnings], edited
 
 
+@pytest.mark.replay
 def test_text_review_on_both_archived_prompts():
     frozen = json.loads((ROOT / "comparison.json").read_text(encoding="utf-8"))
     replay = compare(ROOT / "baseline", ROOT / "clarified")

@@ -42,6 +42,9 @@ cache-keys = [
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "--import-mode=importlib --strict-markers --strict-config"
+markers = [
+    "replay(*logs): verify archived decisions offline, listing the original JSONL logs covered",
+]
 
 [tool.ruff]
 line-length = 100

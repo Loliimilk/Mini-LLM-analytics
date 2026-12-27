@@ -15,6 +15,7 @@ from mini_llm_analytics.general_score import Prediction
 ARCHIVE = Path("evals/reports/business-v1-2026-12-27")
 
 
+@pytest.mark.replay
 def test_replay_simulated_acceptance_leaves_first_pass_untouched(monkeypatch, capsys):
     folder = ARCHIVE / "dev-confirmed"
     before = {p.name: p.read_bytes() for p in folder.iterdir()}
@@ -49,6 +50,7 @@ def test_replay_simulated_acceptance_leaves_first_pass_untouched(monkeypatch, ca
     assert edited["observed"]["value"] == 4
 
 
+@pytest.mark.replay
 def test_no_proposals_no_extra_credit():
     result = category_eval.assess(ARCHIVE / "dev-raw")
     assert result["cases"] == []

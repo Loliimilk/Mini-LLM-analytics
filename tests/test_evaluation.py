@@ -206,25 +206,29 @@ def _replay(folder, manifest):
     assert ev.summarize(rows) == json.loads((folder / "summary.json").read_text())
 
 
+EXTENSION = Path("evals/reports/extension-2026-12-24")
+SALES = Path("evals/reports/2026-12-24")
+SALES_RUNS = sorted(SALES.glob("*/manifest.json"))
+
+
+@pytest.mark.replay(EXTENSION / "results.jsonl")
 def test_replay_extension():
-    folder = Path("evals/reports/extension-2026-12-24")
-    manifest = json.loads((folder / "manifest.json").read_text())
+    manifest = json.loads((EXTENSION / "manifest.json").read_text())
     assert manifest["split"] == "extension"
-    prompt = (folder / "prompt.txt").read_text(encoding="utf-8")
+    prompt = (EXTENSION / "prompt.txt").read_text(encoding="utf-8")
     assert sha256(prompt.encode()).hexdigest() == manifest["prompt_sha256"]
-    _replay(folder, manifest)
+    _replay(EXTENSION, manifest)
 
 
+@pytest.mark.replay(*(p.with_name("results.jsonl") for p in SALES_RUNS))
 def test_replay_archived_scores_and_verify_frozen_check():
     """Re-score saved responses offline. Never call the model from CI."""
-    root = Path("evals/reports/2026-12-24")
-    runs = sorted(root.glob("*/manifest.json"))
     prompts = {
         sha256(p.read_text(encoding="utf-8").encode()).hexdigest()
-        for p in root.glob("prompt-*.txt")
+        for p in SALES.glob("prompt-*.txt")
     }
     manifests = []
-    for path in runs:
+    for path in SALES_RUNS:
         folder = path.parent
         manifest = json.loads(path.read_text())
         manifests.append(manifest)

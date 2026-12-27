@@ -3,6 +3,8 @@
 import json
 from pathlib import Path
 
+import pytest
+
 from mini_llm_analytics.config import Settings
 from mini_llm_analytics.followup_eval import THRESHOLD_CHECK, THRESHOLDS, prepare
 from mini_llm_analytics.followup_score import compare
@@ -11,9 +13,17 @@ from mini_llm_analytics.intent_checks import request_issue, review_issue
 from mini_llm_analytics.table_executor import execute_table
 
 ROOT = Path("evals/reports/followup-v1-2026-12-27")
+SAFETY = ROOT.with_name("followup-safety-v1-2026-12-27")
+CHECK = ROOT.with_name("followup-check-v1-2026-12-27")
+THRESHOLD_RUN = ROOT.with_name("followup-threshold-v1-2026-12-27")
 LIMITS = ROOT.with_name("threshold-planning-2026-12-27")
 
 
+def replay_predictions(root, *runs):
+    return pytest.mark.replay(*(root / run / "predictions.jsonl" for run in runs))
+
+
+@replay_predictions(ROOT, "baseline", "clarified")
 def test_replay_follow_up_comparison_without_a_model():
     saved = json.loads((ROOT / "comparison.json").read_text(encoding="utf-8"))
     report = compare(ROOT / "baseline", ROOT / "clarified")
@@ -32,10 +42,10 @@ def test_replay_follow_up_comparison_without_a_model():
     assert report["first"]["resolved"] == 4
 
 
+@replay_predictions(SAFETY, "baseline", "clarified")
 def test_replay_follow_up_safety_separates_raw_decisions_from_later_checks():
-    root = ROOT.with_name("followup-safety-v1-2026-12-27")
-    saved = json.loads((root / "comparison.json").read_text(encoding="utf-8"))
-    report = compare(root / "baseline", root / "clarified")
+    saved = json.loads((SAFETY / "comparison.json").read_text(encoding="utf-8"))
+    report = compare(SAFETY / "baseline", SAFETY / "clarified")
     assert report == saved
     assert report["comparison"] == "prompt" and report["suite"] == "followup-safety-v1"
     assert report["gained"] == ["overdue-total"]
@@ -57,10 +67,10 @@ def test_replay_follow_up_safety_separates_raw_decisions_from_later_checks():
         assert report["second"]["cases"][case]["review_issue"] == "operation"
 
 
+@replay_predictions(CHECK, "baseline", "clarified")
 def test_frozen_check_and_later_review_are_separate():
-    root = ROOT.with_name("followup-check-v1-2026-12-27")
-    saved = json.loads((root / "comparison.json").read_text(encoding="utf-8"))
-    replay = compare(root / "baseline", root / "clarified")
+    saved = json.loads((CHECK / "comparison.json").read_text(encoding="utf-8"))
+    replay = compare(CHECK / "baseline", CHECK / "clarified")
     assert saved["prompt_check"]["recommendation"] == "retain_baseline"
     assert not any(saved["prompt_check"]["criteria"].values())
     assert saved["gained"] == ["gallery-tally"]
@@ -96,10 +106,10 @@ def test_frozen_check_and_later_review_are_separate():
     assert replay["second"]["cases"]["gallery-theme-breakdown"]["review_issue"] == "operation"
 
 
+@replay_predictions(THRESHOLD_RUN, "baseline", "clarified")
 def test_threshold_pairs_keep_their_boundary_rows_and_archive_all_failures():
-    root = ROOT.with_name("followup-threshold-v1-2026-12-27")
-    saved = json.loads((root / "comparison.json").read_text(encoding="utf-8"))
-    report = compare(root / "baseline", root / "clarified")
+    saved = json.loads((THRESHOLD_RUN / "comparison.json").read_text(encoding="utf-8"))
+    report = compare(THRESHOLD_RUN / "baseline", THRESHOLD_RUN / "clarified")
     assert report == saved and report["suite"] == THRESHOLDS
     before, after = report["first"], report["second"]
     assert before["before_review"]["outcomes"] == {"unsupported": 4}
@@ -136,8 +146,9 @@ def test_threshold_pairs_keep_their_boundary_rows_and_archive_all_failures():
         )
 
 
+@replay_predictions(LIMITS, "development", "revised")
 def test_numeric_prompt_development_preserves_the_original_user_inputs():
-    old = ROOT.with_name("followup-threshold-v1-2026-12-27") / "baseline"
+    old = THRESHOLD_RUN / "baseline"
     original = json.loads((old / "manifest.json").read_text(encoding="utf-8"))
     for folder, prompt, correct in (("development", "defined", 2), ("revised", "bounded", 4)):
         run = LIMITS / folder
@@ -151,6 +162,7 @@ def test_numeric_prompt_development_preserves_the_original_user_inputs():
         assert result["blocked"] == (["long-gt", "long-gte"] if correct == 2 else [])
 
 
+@replay_predictions(LIMITS, "baseline", "bounded")
 def test_threshold_check_uses_the_revised_instruction_and_an_independent_case_set():
     result = compare(LIMITS / "baseline", LIMITS / "bounded")
     saved = json.loads((LIMITS / "comparison.json").read_text(encoding="utf-8"))

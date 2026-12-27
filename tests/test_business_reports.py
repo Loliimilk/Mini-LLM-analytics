@@ -3,6 +3,8 @@
 import json
 from pathlib import Path
 
+import pytest
+
 from mini_llm_analytics.general_eval import digest
 from mini_llm_analytics.general_score import report
 
@@ -10,6 +12,9 @@ ARCHIVE = Path("evals/reports/business-v1-2026-12-27")
 PROTOCOL = ARCHIVE.parent / "general-2026-12-25"
 
 
+@pytest.mark.replay(
+    ARCHIVE / "dev-raw/predictions.jsonl", ARCHIVE / "dev-confirmed/predictions.jsonl"
+)
 def test_replay_business_baselines():
     prompt = (PROTOCOL / "prompt.txt").read_text(encoding="utf-8")
     schema = json.loads((PROTOCOL / "schema.json").read_text(encoding="utf-8"))

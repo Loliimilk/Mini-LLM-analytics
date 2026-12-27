@@ -18,6 +18,7 @@ REPORTS = Path("evals/reports")
 ROOT = REPORTS / "intent-review-2026-12-27"
 
 
+@pytest.mark.replay
 @pytest.mark.parametrize("context", ["confirmed", "raw"])
 @pytest.mark.parametrize(
     "variant,source", [("candidate", "business-prompts"), ("baseline", "business-v1")]
@@ -28,6 +29,7 @@ def test_replay_review_projections(context, variant, source):
     assert assess(folder) == json.loads(recorded.read_text(encoding="utf-8"))
 
 
+@pytest.mark.replay(ROOT / "clarifications.jsonl")
 def test_replay_clarifications_against_manual_plans():
     vehicles = Path("evals/general/vehicles.csv")
     samples = {

@@ -3,6 +3,8 @@
 import json
 from pathlib import Path
 
+import pytest
+
 from mini_llm_analytics.config import Settings
 from mini_llm_analytics.general_eval import digest, prepare
 from mini_llm_analytics.general_score import Prediction, report, score
@@ -10,6 +12,7 @@ from mini_llm_analytics.general_score import Prediction, report, score
 ARCHIVE = Path("evals/reports/general-2026-12-25")
 
 
+@pytest.mark.replay(ARCHIVE / "dev/predictions.jsonl", ARCHIVE / "check/predictions.jsonl")
 def test_replay_general_reports():
     prompt = (ARCHIVE / "prompt.txt").read_text(encoding="utf-8")
     schema = json.loads((ARCHIVE / "schema.json").read_text(encoding="utf-8"))
@@ -40,6 +43,7 @@ def test_replay_general_reports():
     assert settings["dev"] == settings["check"]
 
 
+@pytest.mark.replay
 def test_post_hoc_redundant_presence_check():
     """Audit the original rubric separately. Never rewrite its reported scores."""
     for split in ("dev", "check"):
