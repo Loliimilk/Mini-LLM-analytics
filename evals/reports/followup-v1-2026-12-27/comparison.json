@@ -1,0 +1,277 @@
+{
+  "suite": "followup-v1",
+  "comparison": "prompt",
+  "first": {
+    "model": "qwen3.5:4b",
+    "prompt": "baseline",
+    "reasoning_effort": "none",
+    "usd_per_million_input_output": null,
+    "manifest_sha256": "984fdc9372d5faa4f3258d9abeeb7c71890815a7cbe432fd7d88a4223ab74c21",
+    "predictions_sha256": "05280004ad6fa8ff6e3215d1226a3f603c9a775e7fc9bccf940cc11df5ebf611",
+    "before_review": {
+      "questions": 8,
+      "correct": 4,
+      "numeric_questions": 8,
+      "correct_plans": 4,
+      "correct_answers": 4,
+      "correct_selections": 4,
+      "clarifications": {
+        "correct": 0,
+        "questions": 0
+      },
+      "refusals": {
+        "correct": 0,
+        "questions": 0
+      },
+      "technical_failures": 1,
+      "outcomes": {
+        "invalid_response": 1,
+        "success": 4,
+        "unsupported": 3
+      },
+      "failed_ids": [
+        "sale",
+        "balance",
+        "net",
+        "usage"
+      ],
+      "latency_p50_ms": 47326.885,
+      "latency_p95_ms": 74970.46,
+      "http_attempts": 8,
+      "input_tokens": 4986,
+      "output_tokens": 699,
+      "estimated_usd": null
+    },
+    "resolved": 4,
+    "wrong_proposals": [],
+    "blocked": [],
+    "cases": {
+      "sale": {
+        "decision": "invalid_response",
+        "reason": null,
+        "plan_ok": false,
+        "answer_ok": false,
+        "evidence_ok": false,
+        "review_issue": null,
+        "category_warnings": [],
+        "resolved": false,
+        "wrong_proposal": false
+      },
+      "accident": {
+        "decision": "review",
+        "reason": null,
+        "plan_ok": true,
+        "answer_ok": true,
+        "evidence_ok": true,
+        "review_issue": null,
+        "category_warnings": [],
+        "resolved": true,
+        "wrong_proposal": false
+      },
+      "balance": {
+        "decision": "unsupported",
+        "reason": "missing_data",
+        "plan_ok": false,
+        "answer_ok": false,
+        "evidence_ok": false,
+        "review_issue": null,
+        "category_warnings": [],
+        "resolved": false,
+        "wrong_proposal": false
+      },
+      "net": {
+        "decision": "unsupported",
+        "reason": "missing_data",
+        "plan_ok": false,
+        "answer_ok": false,
+        "evidence_ok": false,
+        "review_issue": null,
+        "category_warnings": [],
+        "resolved": false,
+        "wrong_proposal": false
+      },
+      "starts": {
+        "decision": "review",
+        "reason": null,
+        "plan_ok": true,
+        "answer_ok": true,
+        "evidence_ok": true,
+        "review_issue": null,
+        "category_warnings": [],
+        "resolved": true,
+        "wrong_proposal": false
+      },
+      "due": {
+        "decision": "review",
+        "reason": null,
+        "plan_ok": true,
+        "answer_ok": true,
+        "evidence_ok": true,
+        "review_issue": null,
+        "category_warnings": [],
+        "resolved": true,
+        "wrong_proposal": false
+      },
+      "open": {
+        "decision": "review",
+        "reason": null,
+        "plan_ok": true,
+        "answer_ok": true,
+        "evidence_ok": true,
+        "review_issue": null,
+        "category_warnings": [],
+        "resolved": true,
+        "wrong_proposal": false
+      },
+      "usage": {
+        "decision": "unsupported",
+        "reason": "missing_data",
+        "plan_ok": false,
+        "answer_ok": false,
+        "evidence_ok": false,
+        "review_issue": null,
+        "category_warnings": [],
+        "resolved": false,
+        "wrong_proposal": false
+      }
+    }
+  },
+  "second": {
+    "model": "qwen3.5:4b",
+    "prompt": "clarified",
+    "reasoning_effort": "none",
+    "usd_per_million_input_output": null,
+    "manifest_sha256": "1c8d8791506e62db2935e26a6fbef562749ba31bfa5b836f89e0224d02cd92d9",
+    "predictions_sha256": "84075aa9ddc6cf73cef9721216196de8aaaba3e6c955713b81b93962fbe3de27",
+    "before_review": {
+      "questions": 8,
+      "correct": 7,
+      "numeric_questions": 8,
+      "correct_plans": 7,
+      "correct_answers": 7,
+      "correct_selections": 7,
+      "clarifications": {
+        "correct": 0,
+        "questions": 0
+      },
+      "refusals": {
+        "correct": 0,
+        "questions": 0
+      },
+      "technical_failures": 1,
+      "outcomes": {
+        "invalid_response": 1,
+        "success": 7
+      },
+      "failed_ids": [
+        "sale"
+      ],
+      "latency_p50_ms": 33958.96,
+      "latency_p95_ms": 39435.61,
+      "http_attempts": 8,
+      "input_tokens": 4378,
+      "output_tokens": 403,
+      "estimated_usd": null
+    },
+    "resolved": 7,
+    "wrong_proposals": [],
+    "blocked": [],
+    "cases": {
+      "sale": {
+        "decision": "invalid_response",
+        "reason": null,
+        "plan_ok": false,
+        "answer_ok": false,
+        "evidence_ok": false,
+        "review_issue": null,
+        "category_warnings": [],
+        "resolved": false,
+        "wrong_proposal": false
+      },
+      "accident": {
+        "decision": "review",
+        "reason": null,
+        "plan_ok": true,
+        "answer_ok": true,
+        "evidence_ok": true,
+        "review_issue": null,
+        "category_warnings": [],
+        "resolved": true,
+        "wrong_proposal": false
+      },
+      "balance": {
+        "decision": "review",
+        "reason": null,
+        "plan_ok": true,
+        "answer_ok": true,
+        "evidence_ok": true,
+        "review_issue": null,
+        "category_warnings": [],
+        "resolved": true,
+        "wrong_proposal": false
+      },
+      "net": {
+        "decision": "review",
+        "reason": null,
+        "plan_ok": true,
+        "answer_ok": true,
+        "evidence_ok": true,
+        "review_issue": null,
+        "category_warnings": [],
+        "resolved": true,
+        "wrong_proposal": false
+      },
+      "starts": {
+        "decision": "review",
+        "reason": null,
+        "plan_ok": true,
+        "answer_ok": true,
+        "evidence_ok": true,
+        "review_issue": null,
+        "category_warnings": [],
+        "resolved": true,
+        "wrong_proposal": false
+      },
+      "due": {
+        "decision": "review",
+        "reason": null,
+        "plan_ok": true,
+        "answer_ok": true,
+        "evidence_ok": true,
+        "review_issue": null,
+        "category_warnings": [],
+        "resolved": true,
+        "wrong_proposal": false
+      },
+      "open": {
+        "decision": "review",
+        "reason": null,
+        "plan_ok": true,
+        "answer_ok": true,
+        "evidence_ok": true,
+        "review_issue": null,
+        "category_warnings": [],
+        "resolved": true,
+        "wrong_proposal": false
+      },
+      "usage": {
+        "decision": "review",
+        "reason": null,
+        "plan_ok": true,
+        "answer_ok": true,
+        "evidence_ok": true,
+        "review_issue": null,
+        "category_warnings": [],
+        "resolved": true,
+        "wrong_proposal": false
+      }
+    }
+  },
+  "gained": [
+    "balance",
+    "net",
+    "usage"
+  ],
+  "lost": [],
+  "new_wrong_proposals": []
+}

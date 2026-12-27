@@ -1,6 +1,7 @@
 # Sales planner evaluation
 
 For the general planner, see the [business questions](business-v1/README.md),
+[follow-up comparisons](followup-v1/README.md),
 [multi-table evaluation](general/README.md) and
 [local Qwen results](reports/general-2026-12-25/README.md).
 This page covers the separate fixed-schema sales planner.
