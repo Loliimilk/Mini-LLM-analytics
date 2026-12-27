@@ -16,6 +16,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from mini_llm_analytics.category_checks import CategoryCheck, category_checks
 from mini_llm_analytics.config import Settings, load_settings
 from mini_llm_analytics.demo import EXAMPLES
+from mini_llm_analytics.intent_checks import IssueCode, request_issue, review_issue
 from mini_llm_analytics.loader import MAX_FILE_MIB, DataError, read_table
 from mini_llm_analytics.planner import PlannerError, Usage, plan_question
 from mini_llm_analytics.profiler import Reading, TableProfile, profile_table
@@ -29,7 +30,13 @@ from mini_llm_analytics.sessions import (
     TableSessions,
 )
 from mini_llm_analytics.table_executor import GroupResult, TableResult, execute_table
-from mini_llm_analytics.table_planner import PlanRequest, Proposal, QuestionRequest, propose
+from mini_llm_analytics.table_planner import (
+    PlanRequest,
+    Proposal,
+    QuestionRequest,
+    model_input,
+    propose,
+)
 
 PREFIX = "/api/v1"
 UPLOAD_LIMIT = MAX_FILE_MIB * 1024**2
@@ -64,6 +71,7 @@ class OpenedTable(BaseModel):
 
 class ReviewProposal(Proposal):
     category_checks: list[CategoryCheck]
+    review_issue: IssueCode | None = None
 
 
 class SalesProposal(BaseModel):
@@ -388,10 +396,35 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         table = current_table(token, request)
         if settings is None:
             return _problem(503, "planner_disabled", "AI is disabled. Use the manual controls.")
+        # A local response must pass the same approval and visibility checks as a live call.
+        request.check_approval(settings)
+        model_input(table, request)
+        issue = request_issue(table, request)
+        if issue:
+            return ReviewProposal(
+                status=issue.status,
+                reason=issue.reason,
+                review_issue=issue.code,
+                plan=None,
+                category_checks=[],
+                attempts=0,
+                latency_ms=0,
+                input_tokens=None,
+                output_tokens=None,
+            )
         proposal = propose(table, request, settings)
+        issue = review_issue(table, request, proposal.plan) if proposal.plan else None
+        if issue:
+            proposal = proposal.model_copy(
+                update={"plan": None, "status": issue.status, "reason": issue.reason}
+            )
         checks = category_checks(table, proposal.plan) if proposal.plan else []
         current_table(token, request)  # The table may have changed during the model call.
-        return ReviewProposal(**proposal.model_dump(), category_checks=checks)
+        return ReviewProposal(
+            **proposal.model_dump(),
+            category_checks=checks,
+            review_issue=issue.code if issue else None,
+        )
 
     @router.post(
         "/sales/plan",

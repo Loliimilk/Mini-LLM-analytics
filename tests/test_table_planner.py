@@ -148,6 +148,73 @@ async def test_only_approved_schema_leaves_api_and_review_matches_manual(case):
 
 
 @pytest.mark.parametrize(
+    "question,issue,status,reason",
+    [
+        ("How much tax did we pay?", "missing_measure", "unsupported", "missing_data"),
+        ("How many rows in 2026?", "date_field", "clarify", "date_field"),
+        ("Sum the cost of overdue jobs", "cutoff", "clarify", "scope"),
+        ("Show teams whose total exceeds 100", "group_threshold", "unsupported", "operation"),
+    ],
+)
+async def test_local_questions_skip_model_but_still_enforce_approval(
+    case, question, issue, status, reason
+):
+    client, body, calls, _ = case
+    body["question"] = question
+    for bad in ({"approved": False}, {"host": "other"}, {"columns": [{"id": "c9", "label": "x"}]}):
+        response = await client.post(PREFIX + "/plan", json={**body, **bad})
+        assert response.status_code == 422
+    reply = (await client.post(PREFIX + "/plan", json=body)).json()
+    assert (reply["status"], reply["reason"], reply["review_issue"]) == (status, reason, issue)
+    assert reply["plan"] is None and reply["category_checks"] == []
+    assert reply["attempts"] == 0 and reply["input_tokens"] is None and not calls
+
+
+@pytest.mark.parametrize(
+    "focus",
+    [
+        {"kind": "measure", "column": "c3"},
+        {"kind": "measure", "column": "c1"},
+        {"kind": "identifier", "column": "c9"},
+        {"kind": "status", "column": "c1", "value": " "},
+        {"kind": "date_field", "column": "c2"},
+        {"kind": "rows", "column": "c1"},
+        {"kind": "status", "column": "c2", "value": "Paid"},
+        {"kind": "measure", "column": "c2", "value": "900"},
+        {"kind": "rows", "value": "bad"},
+    ],
+)
+async def test_invalid_or_unshared_clarification_never_leaves_service(case, focus):
+    client, body, calls, _ = case
+    response = await client.post(PREFIX + "/plan", json={**body, "focus": focus})
+    assert response.status_code == 422
+    assert not calls
+
+
+async def test_post_model_mismatch_preserves_usage_and_never_returns_a_runnable_plan(case):
+    client, body, calls, replies = case
+    body.update(
+        question="Average cost? Use cost as the measure.",
+        focus={"kind": "measure", "column": "c2"},
+    )
+    replies.extend([{**AVERAGE, "operation": "sum"}, COUNT, AVERAGE])
+    for _ in range(2):
+        reply = (await client.post(PREFIX + "/plan", json=body)).json()
+        assert reply["plan"] is None and reply["category_checks"] == []
+        assert reply["status"] == "clarify" and reply["review_issue"] == "measure"
+        assert reply["attempts"] == 1 and reply["input_tokens"] == 42
+    accepted = (await client.post(PREFIX + "/plan", json=body)).json()
+    assert accepted["review_issue"] is None
+    assert accepted["plan"] == {**AVERAGE, "revision": body["revision"]}
+    assert len(calls) == 3
+    for call in calls:
+        payload = json.loads(json.loads(call.content)["messages"][1]["content"])
+        assert set(payload) == {"question", "columns"}
+        assert payload["question"] == body["question"]
+        assert "private_cost" not in call.content.decode()
+
+
+@pytest.mark.parametrize(
     "change",
     [
         {"approved": False},
@@ -416,6 +483,7 @@ async def test_context_and_fixed_unit_require_explicit_approval(case):
 async def test_numeric_operands_survive_browser_round_trip(case):
     client, body, _, replies = case
     value = 9007199254740993
+    body["question"] = f"How many rows have cost at most {value}?"
     replies.append({**COUNT, "filters": [{"column": "c2", "operator": "lte", "value": value}]})
     proposal = (await client.post(PREFIX + "/plan", json=body)).json()
     assert proposal["plan"]["filters"][0]["value"] == str(value)

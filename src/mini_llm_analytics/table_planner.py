@@ -1,6 +1,7 @@
 """Translate a reviewed question and column labels into an unexecuted table plan."""
 
 import json
+from datetime import date
 from time import perf_counter
 from typing import Literal
 
@@ -87,9 +88,45 @@ class QuestionRequest(Strict):
             raise PlannerError("invalid_request")
 
 
+class ReviewFocus(Strict):
+    """Keep the user's explicit choice local, independent of the model's interpretation."""
+
+    kind: Literal["measure", "identifier", "date_field", "rows", "status", "cutoff"]
+    column: ColumnId | None = None
+    value: FilterText | None = None
+
+    def check(self, shared: dict[str, str]) -> None:
+        if self.kind == "rows":
+            if self.column is not None or self.value is not None:
+                raise PlannerError("invalid_request")
+            return
+        if self.column not in shared:
+            raise PlannerError("invalid_request")
+        allowed = {
+            "measure": {"number"},
+            "date_field": {"year", "date"},
+            "cutoff": {"date"},
+            "status": {"text", "category"},
+        }
+        if self.kind in allowed and shared[self.column] not in allowed[self.kind]:
+            raise PlannerError("invalid_request")
+        if self.kind in {"cutoff", "status"}:
+            if not self.value or not self.value.strip() or not self.value.isprintable():
+                raise PlannerError("invalid_request")
+            if self.kind == "cutoff":
+                try:
+                    if date.fromisoformat(self.value).isoformat() != self.value:
+                        raise ValueError
+                except ValueError:
+                    raise PlannerError("invalid_request") from None
+        elif self.value is not None:
+            raise PlannerError("invalid_request")
+
+
 class PlanRequest(QuestionRequest):
     columns: list[SharedColumn] = Field(min_length=1, max_length=64)
     row_definition: str | None = Field(default=None, min_length=1, max_length=240)
+    focus: ReviewFocus | None = None
 
     @field_validator("row_definition", "question")
     @classmethod
@@ -159,6 +196,8 @@ def model_input(table: TableProfile, request: PlanRequest) -> dict:
         or len({label.strip().casefold() for label in shared.values()}) != len(shared)
     ):
         raise PlannerError("invalid_request")
+    if request.focus:
+        request.focus.check({key: columns[key].reading.kind for key in shared})
     fields = []
     for field in request.columns:
         column = columns[field.id]
