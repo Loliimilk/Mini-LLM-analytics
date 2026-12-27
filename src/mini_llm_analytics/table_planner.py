@@ -1,6 +1,7 @@
 """Translate a reviewed question and column labels into an unexecuted table plan."""
 
 import json
+import re
 from datetime import date
 from time import perf_counter
 from typing import Annotated, Literal
@@ -91,9 +92,10 @@ class QuestionRequest(Strict):
 class ReviewFocus(Strict):
     """Keep the user's explicit choice local, independent of the model's interpretation."""
 
-    kind: Literal["measure", "identifier", "date_field", "rows", "status", "cutoff"]
+    kind: Literal["measure", "identifier", "date_field", "rows", "status", "cutoff", "threshold"]
     column: ColumnId | None = None
     value: FilterText | None = None
+    operator: Literal["gt", "gte", "lt", "lte"] | None = None
 
     @property
     def dimension(self) -> str:
@@ -101,9 +103,11 @@ class ReviewFocus(Strict):
             return "metric"
         if self.kind in {"date_field", "cutoff"}:
             return "time"
-        return "status"
+        return self.kind
 
     def check(self, shared: dict[str, str]) -> None:
+        if self.kind != "threshold" and self.operator is not None:
+            raise PlannerError("invalid_request")
         if self.kind == "rows":
             if self.column is not None or self.value is not None:
                 raise PlannerError("invalid_request")
@@ -115,10 +119,16 @@ class ReviewFocus(Strict):
             "date_field": {"year", "date"},
             "cutoff": {"date"},
             "status": {"text", "category"},
+            "threshold": {"number"},
         }
         if self.kind in allowed and shared[self.column] not in allowed[self.kind]:
             raise PlannerError("invalid_request")
-        if self.kind in {"cutoff", "status"}:
+        if self.kind == "threshold":
+            if self.operator is None or not re.fullmatch(
+                r"-?[0-9]+(?:\.[0-9]+)?", self.value or ""
+            ):
+                raise PlannerError("invalid_request")
+        elif self.kind in {"cutoff", "status"}:
             if not self.value or not self.value.strip() or not self.value.isprintable():
                 raise PlannerError("invalid_request")
             if self.kind == "cutoff":
@@ -134,7 +144,7 @@ class ReviewFocus(Strict):
 class PlanRequest(QuestionRequest):
     columns: list[SharedColumn] = Field(min_length=1, max_length=64)
     row_definition: str | None = Field(default=None, min_length=1, max_length=240)
-    focus: ReviewFocus | Annotated[list[ReviewFocus], Field(min_length=2, max_length=3)] | None = (
+    focus: ReviewFocus | Annotated[list[ReviewFocus], Field(min_length=2, max_length=4)] | None = (
         None
     )
 

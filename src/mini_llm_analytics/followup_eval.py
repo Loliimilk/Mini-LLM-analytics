@@ -47,7 +47,7 @@ def _choice(choice, ids):
     return focus, detail
 
 
-def _trial(case, table, settings) -> Trial:
+def _trial(case, table, settings, *, historical: bool = False) -> Trial:
     ids = {c.name: c.id for c in table.columns}
     base = dict(
         revision=table.revision,
@@ -74,7 +74,10 @@ def _trial(case, table, settings) -> Trial:
         )
     request.check_approval(settings)
     model_input(table, request)
-    if not choices or request_issue(table, request):
+    # These fixed model benchmarks deliberately include unanswered size questions.
+    # The live API now asks for a threshold before sending these historical inputs.
+    pending = request_issue(table, request)
+    if not choices or (pending and not (historical and pending.code == "threshold")):
         raise ValueError("Follow-up still requires local clarification")
     return Trial(case, table, request)
 
@@ -100,7 +103,7 @@ def prepare(settings: Settings, suite: str = SUITE) -> tuple[list[Trial], dict]:
         case = json.loads(line)
         if not case["id"] or case["id"] in inputs or case["table"] not in tables:
             raise ValueError("Unknown table or invalid case ID")
-        trial = _trial(case, tables[case["table"]], settings)
+        trial = _trial(case, tables[case["table"]], settings, historical=suite in (SAFETY, CHECK))
         payload = model_input(trial.table, trial.request)
         inputs[case["id"]] = digest(json.dumps(payload, ensure_ascii=False))
         trials.append(trial)

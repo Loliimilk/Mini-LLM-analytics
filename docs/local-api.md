@@ -164,7 +164,7 @@ The API request also carries this local constraint.
 {"focus": {"kind": "cutoff", "column": "c3", "value": "2026-04-01"}}
 ```
 
-For two or three choices, send an array in the order the user made them.
+For two to four choices, send an array in the order the user made them.
 For example, the user can choose the date first and the measure next.
 
 ```json
@@ -177,7 +177,8 @@ For example, the user can choose the date first and the measure next.
 ```
 
 The client keeps one choice for the calculation (`measure`, `identifier`
-or `rows`), one for time (`date_field` or `cutoff`) and one for `status`.
+or `rows`), one for time (`date_field` or `cutoff`), one for `status`
+and one numeric `threshold`.
 Changing a choice replaces that part only. The API rejects conflicting
 choices, invalid array lengths and references outside the shared columns.
 Omit `focus` when there is no choice.
@@ -195,9 +196,31 @@ and a new explicit approval. The optional column ID must be shared.
 | `date_field` | Use the selected date or year for the period. |
 | `status` | Filter a category or text column by the exact value. |
 | `cutoff` | Use a date strictly before the ISO date in `value`. An inclusive end on the previous day is equivalent. |
+| `threshold` | Apply one comparison to the selected numeric column, with the exact operator and decimal value. |
 
-Only `status` and `cutoff` take a value. The latter requires an actual
-date column. Unknown, stale and incompatible choices fail locally.
+Only `status`, `cutoff` and `threshold` take a value. A cutoff requires
+a date column. Unknown, stale and incompatible choices fail locally.
+
+For example, the user may define a long rental as more than one day
+of actual use. The reviewed question includes “Only include rows where
+used_days is more than 1.” The API receives the following local binding.
+
+```json
+{"focus": {"kind": "threshold", "column": "c6", "operator": "gt", "value": "1"}}
+```
+
+Only a threshold accepts an operator. Choose `gt` (more than), `gte`
+(at least), `lt` (less than) or `lte` (at most). Use a decimal string
+with an optional leading minus and a decimal point for fractions.
+The server checks numeric equivalence with decimal arithmetic. A value
+of `1.00` equals `1`. Replacing `gt` with `gte`, dropping the condition or
+adding another filter on that field withholds the plan. These conditions
+apply to rows before grouping. They do not filter group totals.
+
+The app asks about a recognized undefined relative size after time and
+measure choices, before contacting the provider. The chosen value becomes
+part of the next question. The user must approve sending that text.
+Use manual filters for limits that should stay on the local machine.
 
 The [local checks](../src/mini_llm_analytics/intent_checks.py) can return a
 null plan with a `review_issue` code and the usual `status` and `reason`.

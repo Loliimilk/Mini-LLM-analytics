@@ -237,15 +237,17 @@ def _quantity_mismatch(table: TableProfile, request: PlanRequest, plan: TablePla
     return False
 
 
+_RELATIVE_SIZE = re.compile(
+    r"\b(?:for|are|were|only|of|count|include|how many) "
+    r"(large|small|long|short|major|minor) \w+"
+)
+
+
 def _undefined_threshold(request: PlanRequest) -> bool:
     """Require an owner definition for relative sizes in simple English questions."""
     text = request.question.casefold()
-    cue = re.search(
-        r"\b(?:for|are|were|only|of|count|include|how many) "
-        r"(large|small|long|short|major|minor) \w+",
-        text,
-    )
-    if not cue:
+    cue = _RELATIVE_SIZE.search(text)
+    if not cue or request.choice("threshold"):
         return False
     status = request.choice("status")
     if status and status.value.casefold() == cue[1]:
@@ -256,7 +258,7 @@ def _undefined_threshold(request: PlanRequest) -> bool:
     context = text + " " + (request.row_definition or "").casefold()
     return not re.search(
         r"(?:[<>]=?|\b(?:over|under|above|below|at least|at most|more than|less than|"
-        r"longer than|shorter than))\s*[$€£]?\s*\d",
+        r"longer than|shorter than))\s*[$€£]?\s*-?\d",
         context,
     )
 
@@ -297,6 +299,8 @@ def request_issue(table: TableProfile, request: PlanRequest) -> ReviewIssue | No
         return _DATE
     if measures and len(measures) > 1:
         return _MEASURE
+    if _undefined_threshold(request):
+        return _THRESHOLD
     return None
 
 
@@ -313,6 +317,15 @@ def _focus_issue(focus: ReviewFocus, plan: TablePlan) -> ReviewIssue | None:
         matches = [f for f in plan.filters if f.column == focus.column]
         if not matches or any(f.operator != "eq" or f.value != focus.value for f in matches):
             return _FILTER
+    if focus.kind == "threshold":
+        # A stricter or second condition can silently change which rows contribute.
+        matches = [f for f in plan.filters if f.column == focus.column]
+        if (
+            len(matches) != 1
+            or matches[0].operator != focus.operator
+            or Decimal(matches[0].value) != Decimal(focus.value)
+        ):
+            return _THRESHOLD
     if focus.kind == "cutoff":
         end = date.fromisoformat(focus.value).toordinal()
         bounds = {
@@ -384,6 +397,17 @@ def review_issue(table: TableProfile, request: PlanRequest, plan: TablePlan) -> 
                 return _OPERATION
         if _undefined_threshold(request):
             return _THRESHOLD
+        # Do not let a relative size become an extra category such as status = "long".
+        if request.choice("threshold") and (cue := _RELATIVE_SIZE.search(q)):
+            status = request.choice("status")
+            if any(
+                f.operator == "eq"
+                and isinstance(f.value, str)
+                and f.value.casefold() == cue[1]
+                and not (status and status.column == f.column and status.value == f.value)
+                for f in plan.filters
+            ):
+                return _FILTER
         if _breakdown_mismatch(request, plan):
             return _GROUPING
         if _quantity_mismatch(table, request, plan):
