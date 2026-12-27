@@ -1,0 +1,46 @@
+{
+  "started_utc": "2026-12-27T06:29:44.579069+00:00",
+  "split": "check",
+  "questions": 8,
+  "model": "qwen3.5:4b",
+  "local_endpoint": true,
+  "temperature": 0,
+  "max_tokens": 768,
+  "max_retries": 1,
+  "reasoning_effort": "none",
+  "python": "3.12.16",
+  "usd_per_million_input_output": null,
+  "prompt_sha256": "0db8b930c8982cff80501a6df56c504fa83b39519bf40c2b0356e5441b6cdfc5",
+  "schema_sha256": "c7f184c3e7ecca49838fdf46f466326e3ef23a66f0009e7478337d3fcdd72bdb",
+  "source_sha256": {
+    "planner.py": "a4810fe7c2b65077f454d5f02b29d8e66cfc55aef7d46ab9b90e3ab453a7f78a",
+    "table_planner.py": "21fb60df0c37984ddfbb2adb52eea6e1f41743283f7dca36e8b36791492e746c",
+    "general_eval.py": "0757d4a177a21aab237b6190a7bccb525b6058641278d3d41f79898f0a94814a",
+    "profiler.py": "c6a22c3bc09335438b1d42e3e061abe512ae65ae9c93500596983536373f5d5f",
+    "table_executor.py": "2c6382a9d00b1262d882b51a812d816ae97f059349eaa55d6c411177f5e52093",
+    "schemas.py": "fb740bf0d4f75c2aa93b37d24695addcdc32d606eb2e9495d73a316f6fcfaa55",
+    "followup_eval.py": "aaf0eb0bee151af2eaf526baf46932cbb65de92f1572249d03cc8d189480a6b9",
+    "intent_checks.py": "f1aad66810ce63756a8f36e46186398d14b47882532a80d9e860838a5899749c",
+    "category_checks.py": "cb246fdcd6dfc6619f1aa75c98cec4cfdaecf9417410564b568108ebd05d69a1",
+    "general_score.py": "8d40933e520b1046f9703e098095538c7412dcfb004078c239d026e9478acf69",
+    "followup_score.py": "ad16012cf573e7667c5786d7dcd7ac29c0282abd9eeff065eda552b78f360bcb"
+  },
+  "suite": "followup-check-v1",
+  "cases_sha256": "ef84eeecec1aa380c0c430a36275c1b790119b6f574e2f58f00922b4a5375f91",
+  "inputs_sha256": {
+    "full-light-totals": "796eb488ccb0fc39b6623fce991e1dea0ccdde457658e160a8129df81efb01f1",
+    "rye-average": "6a710ba08bd130fcc3fe5e384f13bdfa17b7d91d932eefb333d3dca67d230a1e",
+    "good-germination": "1187c934f2ece3e937fb72782fff866bf4014fcdb01b11a855122db8c8fa5e0e",
+    "north-greenhouse": "60125a33d0dec018f0eed2cd9094c0dcf1f95c8d16250c86432c1a5b5aef8589",
+    "gallery-tally": "3b47fc83a9831a6b92ce41cb0b3417b7f25729dcc02610e3a1885be3eb307e59",
+    "visitor-threshold": "5a122a5241fa29b16828086014a63457ba30bbba8e3858ced2727c3059dcc50e",
+    "major-exhibitions": "11014dba92166ead981ea4a8f4d8b1a1e77d4f318953426430c8541357dbe3e2",
+    "gallery-theme-breakdown": "365350d73495a20a414d2b765d37a40ac7003b0fcecb6769600758f7aed436c1"
+  },
+  "tables_sha256": {
+    "germination_trays": "809269f220320fc8d508a92778da4cc807b9df3a2826fd3b7997ed74a90c9ec1",
+    "museum_exhibitions": "cf87b374dee1ba4aa7544f3b4ce741c1e1bab8ef2e44ea27b193eead3e24e664"
+  },
+  "protocol_sha256": "7897fc726cd94eee0891a40e4c41cf933bf89b030a4aec92c19549330e880df2",
+  "prompt": "clarified"
+}

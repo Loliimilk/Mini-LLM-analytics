@@ -1,0 +1,17 @@
+{
+  "reference_blocks": {
+    "rye-average": "grouping"
+  },
+  "mutations": {
+    "wrong measure": "measure",
+    "lost group": "grouping",
+    "lost category": null,
+    "extra group": "grouping",
+    "lost gallery": null,
+    "wrong gallery": null,
+    "wrong date": "date_field",
+    "missing threshold": null,
+    "inclusive threshold": null,
+    "wrong metric": null
+  }
+}
