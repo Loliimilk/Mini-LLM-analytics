@@ -1,7 +1,22 @@
 import { useState } from "react";
+import { ChevronRight } from "lucide-react";
 import { Filters, Grouping, Measure } from "./AnalysisControls";
-import { filterLabel, titleFor } from "./analysis";
-import type { Plan, Profile, Reason, Session } from "./api";
+import {
+  columnName,
+  filterLabel,
+  fixedGroupColumn,
+  titleFor,
+} from "./analysis";
+import type {
+  CategoryCheck,
+  Plan,
+  Profile,
+  Reason,
+  ReviewedInput,
+  Session,
+} from "./api";
+import { planKey } from "./history";
+import r from "./planReview.module.css";
 import q from "./question.module.css";
 import s from "./workspace.module.css";
 
@@ -50,14 +65,102 @@ function checks(profile: Profile, plan: Plan) {
 
 type Editor = "Measure" | "Filters" | "Group by";
 
+function ColumnDetails({
+  profile,
+  plan,
+  sharedColumns,
+}: {
+  profile: Profile;
+  plan: Plan;
+  sharedColumns: ReviewedInput["columns"];
+}) {
+  const used = new Set([
+    plan.column,
+    plan.group_by?.column,
+    ...plan.filters.map((f) => f.column),
+  ]);
+  const fields = profile.columns.filter((c) => used.has(c.id));
+  if (!fields.length) return null;
+
+  const labels = new Map(sharedColumns.map((c) => [c.id, c.label]));
+  const confirmed = fields.filter((c) => c.confirmed).length;
+  const inferred = fields.length - confirmed;
+  const counts = [
+    inferred && inferred + " inferred",
+    confirmed && confirmed + " confirmed",
+  ].filter(Boolean);
+  return (
+    <details className={r.types} open={fields.some((c) => !labels.has(c.id))}>
+      <summary>
+        <ChevronRight size={15} aria-hidden="true" />
+        Column types ({counts.join(", ")})
+      </summary>
+      <dl>
+        {fields.map((field) => {
+          const label = labels.get(field.id);
+          return (
+            <div key={field.id}>
+              <dt>
+                <bdi>{field.name}</bdi>
+                {!label ? (
+                  <small>Local only</small>
+                ) : label !== field.name ? (
+                  <small>
+                    Shared as <bdi>{label}</bdi>
+                  </small>
+                ) : null}
+              </dt>
+              <dd>
+                {field.reading}, {field.confirmed ? "confirmed" : "inferred"}
+              </dd>
+            </div>
+          );
+        })}
+      </dl>
+    </details>
+  );
+}
+
+function CategoryNotice({
+  check,
+  useLabel,
+}: {
+  check: CategoryCheck;
+  useLabel: (value: string) => void;
+}) {
+  return (
+    <div className={q.notice}>
+      {check.status === "suggestion" ? (
+        <>
+          No exact match. The table uses different capitalization.
+          <button type="button" onClick={() => useLabel(check.candidate)}>
+            Use <bdi>{check.candidate}</bdi>
+          </button>
+        </>
+      ) : (
+        <>
+          {check.status === "ambiguous"
+            ? "Several spellings exist, but none match exactly."
+            : "No exact match in this column."}{" "}
+          Edit the value in Filters or run as written for an empty result.
+        </>
+      )}
+    </div>
+  );
+}
+
 export function PlanReview({
   session,
   original,
+  sharedColumns,
+  categoryChecks = [],
   apply,
   close,
 }: {
   session: Session;
   original: Plan;
+  sharedColumns: ReviewedInput["columns"];
+  categoryChecks?: CategoryCheck[];
   apply: (plan: Plan) => void;
   close: () => void;
 }) {
@@ -65,6 +168,8 @@ export function PlanReview({
   const [editor, setEditor] = useState<Editor>();
   const [confirmed, setConfirmed] = useState(false);
   const prompts = checks(session.profile, plan);
+  const fixedGroup = fixedGroupColumn(plan);
+  const edited = planKey(plan) !== planKey(original);
   function update(next: Plan) {
     setPlan(next);
     setConfirmed(false);
@@ -94,22 +199,71 @@ export function PlanReview({
   return (
     <>
       <div className={q.plan}>
+        <div className={r.origin}>
+          <span aria-live="polite">
+            {edited ? "Edited locally" : "Model proposal"}
+          </span>
+          {edited && (
+            <button className={q.restore} onClick={() => update(original)}>
+              Restore model proposal
+            </button>
+          )}
+        </div>
         <h3 dir="auto">{titleFor(session.profile, plan)}</h3>
         {plan.filters.length ? (
-          <ul>
-            {plan.filters.map((f, i) => (
-              <li key={i}>
-                <bdi>{filterLabel(session.profile, f)}</bdi>
-              </li>
-            ))}
-          </ul>
+          <>
+            {(plan.group_by || plan.filters.length > 1) && (
+              <div className={q.hint}>
+                {plan.group_by
+                  ? "Match all filters before grouping."
+                  : "Rows must match all filters."}
+              </div>
+            )}
+            <ul aria-live="polite" className={r.filters}>
+              {plan.filters.map((f, i) => {
+                // Edits can shift filter indices. Only reuse checks for the same predicate.
+                const check = categoryChecks.find(({ index }) => {
+                  const source = original.filters[index];
+                  return (
+                    source?.operator === "eq" &&
+                    f.operator === "eq" &&
+                    source.column === f.column &&
+                    source.value === f.value
+                  );
+                });
+                return (
+                  <li key={i}>
+                    <bdi>{filterLabel(session.profile, f)}</bdi>
+                    {check && (
+                      <CategoryNotice
+                        check={check}
+                        useLabel={(value) =>
+                          update({
+                            ...plan,
+                            filters: plan.filters.with(i, { ...f, value }),
+                          })
+                        }
+                      />
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </>
         ) : (
           <p>All rows</p>
         )}
-        <p className={q.hint}>
-          Check the interpretation. You can edit it locally without another
-          model request.
-        </p>
+        {fixedGroup && (
+          <p className={q.hint} aria-live="polite">
+            At most one group can match. Check the{" "}
+            <bdi>{columnName(session.profile, fixedGroup)}</bdi> filter.
+          </p>
+        )}
+        <ColumnDetails
+          profile={session.profile}
+          plan={plan}
+          sharedColumns={sharedColumns}
+        />
         <div className={q.edits}>
           {(["Measure", "Filters", "Group by"] as const).map((name) => (
             <button key={name} onClick={() => setEditor(name)}>
@@ -117,11 +271,6 @@ export function PlanReview({
             </button>
           ))}
         </div>
-        {plan !== original && (
-          <button className={q.restore} onClick={() => update(original)}>
-            Restore model proposal
-          </button>
-        )}
         {prompts.length > 0 && (
           <label className={q.confirm}>
             <input

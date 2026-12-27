@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import type { CategoryCheck, Condition, Plan, ReviewIssue } from "../src/api";
 
 const text =
   "vehicle_id,sale_year,accident_date,repair_cost\n001,2022,2024-01-15,500\n001,2022,2024-05-10,300\n002,2024,2024-06-08,400\n003,2024,2025-03-20,";
@@ -533,6 +534,8 @@ test("AI review shares only approved fields and runs the plan through the local 
     .fill("cost");
   await button(page, "Send to model").click();
   await expect(dialog).toContainText("Average of repair_cost");
+  await dialog.getByText("Column types (1 inferred)").click();
+  await expect(dialog).toContainText("Shared as cost");
   expect(queries).toBe(0);
   await button(page, "Run calculation").click();
   await expect(result(page).locator("strong")).toHaveText("400");
@@ -663,6 +666,18 @@ test("generated questions use only the selected alias and reviewed row definitio
   await button(page, "Send to model").click();
   await expect(dialog.getByRole("status")).toContainText("Which date or year");
   await expect(button(page, "Run calculation")).toHaveCount(0);
+  await button(page, "Edit question").click();
+  await expect(page.getByRole("searchbox")).toHaveValue(
+    "What is the average of fee?",
+  );
+  await page.getByRole("searchbox").press("End");
+  await page.getByRole("searchbox").pressSequentially(" Use 2024.");
+  await button(page, "Ask").click();
+  await dialog.getByText("Preview data sent to model").click();
+  await expect(dialog.locator("pre")).toContainText(
+    "What is the average of fee? Use 2024.",
+  );
+  await expect(dialog.locator("pre")).not.toContainText("repair_cost");
   expect(calls).toBe(1);
 });
 
@@ -748,4 +763,378 @@ test("a misleading time field can be corrected before any query, even on mobile"
   await expect(source(page).getByText("001", { exact: true })).toHaveCount(2);
   await expect(source(page).getByText("003", { exact: true })).toHaveCount(0);
   expect(calls).toBe(1);
+});
+
+async function mockClarifications(
+  page: Page,
+  issues: (ReviewIssue | "scope")[],
+) {
+  const provider = {
+    enabled: true,
+    local: false,
+    host: "example.invalid",
+    model: "test",
+  };
+  const requests: Record<string, unknown>[] = [];
+  await page.route("**/api/v1/planner", (route) =>
+    route.fulfill({ json: provider }),
+  );
+  await page.route("**/api/v1/plan", (route) => {
+    const body = route.request().postDataJSON();
+    const issue = issues[requests.length];
+    requests.push(body);
+    const unsupported =
+      issue === "missing_measure" || issue === "group_threshold";
+    return route.fulfill({
+      json: {
+        status: issue ? (unsupported ? "unsupported" : "clarify") : "review",
+        reason: issue ? "scope" : null,
+        review_issue: issue === "scope" ? null : issue,
+        plan: issue
+          ? null
+          : { revision: body.revision, operation: "count_rows", filters: [] },
+        attempts: issue === "date_field" ? 0 : 1,
+        latency_ms: 1,
+      },
+    });
+  });
+  return { provider, requests };
+}
+
+test("a clarification uses only approved aliases and requires a separate send", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  const { requests, provider } = await mockClarifications(page, [
+    "date_field",
+    "date_field",
+  ]);
+  await activate(page, text);
+  const dialog = page.getByRole("dialog");
+  await page.getByRole("searchbox").fill("How many records in 2024?");
+  await button(page, "Ask").click();
+  await dialog.getByLabel("Share vehicle_id").check();
+  await dialog.getByLabel("Label for vehicle_id").fill("asset");
+  await dialog.getByLabel(/What does one row/).fill("One record.");
+  await button(page, "Send to model").click();
+  await expect(dialog).toContainText("Nothing was sent to the model.");
+  await expect(dialog).not.toContainText("Model request");
+  await expect(dialog).not.toContainText("accident_date");
+  await expect(dialog.getByLabel("Shared field")).toHaveCount(0);
+  await button(page, "Review fields").click();
+  await dialog.getByLabel("Share sale_year").check();
+  await dialog.getByLabel("Label for sale_year").fill("sold");
+  await dialog.getByLabel("Share accident_date").check();
+  await dialog.getByLabel("Label for accident_date").fill("event");
+  await button(page, "Send to model").click();
+  await expect(dialog.getByRole("status")).toContainText("sold or event");
+  await dialog.getByLabel("Shared field").selectOption("c3");
+  await button(page, "Review clarification").click();
+  await expect(dialog).toHaveAccessibleName("Review question");
+  expect(requests).toHaveLength(2);
+  await dialog.getByLabel("Share accident_date").uncheck();
+  await expect(button(page, "Send to model")).toBeDisabled();
+  await dialog.getByLabel("Share accident_date").check();
+  await dialog.getByLabel("Label for accident_date").fill("occurred");
+  await dialog.getByText("Preview data sent to model").click();
+  const question =
+    "How many records in 2024? Use occurred for the time period.";
+  const preview = JSON.parse((await dialog.locator("pre").textContent())!);
+  expect(preview.question).toBe(question);
+  expect(preview).not.toHaveProperty("focus");
+  expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+    true,
+  );
+  await button(page, "Send to model").click();
+  await expect(dialog).toHaveAccessibleName("Review calculation");
+  expect(requests[2]).toMatchObject({
+    question,
+    focus: { kind: "date_field", column: "c3" },
+    columns: [
+      { id: "c1", label: "asset" },
+      { id: "c2", label: "sold" },
+      { id: "c3", label: "occurred" },
+    ],
+    row_definition: "One record.",
+  });
+  expect(JSON.stringify(requests)).not.toMatch(
+    /vehicle_id|sale_year|accident_date|repair_cost/,
+  );
+  await button(page, "Edit question").click();
+  await page.getByRole("searchbox").fill("Count records");
+  await button(page, "Ask").click();
+  await expect(dialog.getByLabel("Label for vehicle_id")).toHaveValue("asset");
+  await expect(dialog.getByLabel("Share repair_cost")).not.toBeChecked();
+  await expect(dialog.getByLabel(/What does one row/)).toHaveValue(
+    "One record.",
+  );
+  await button(page, "Send to model").click();
+  await expect(dialog).toHaveAccessibleName("Review calculation");
+  expect(requests[3]).not.toHaveProperty("focus");
+  await button(page, "Edit question").click();
+  provider.model = "different";
+  await button(page, "Ask").click();
+  await expect(page.getByText(/provider changed/)).toBeVisible();
+  await expect(page.getByRole("searchbox")).toHaveValue("");
+  expect(requests).toHaveLength(4);
+});
+
+test("clarifications are explicit, removable and never run an unsupported plan", async ({
+  page,
+}) => {
+  const { requests } = await mockClarifications(page, [
+    "cutoff",
+    "scope",
+    "identifier",
+    "identifier",
+    "measure",
+    "missing_measure",
+    "filter",
+    "group_threshold",
+  ]);
+  await activate(
+    page,
+    "status,due_date,amount\nPaid,2026-03-01,200\nUnpaid,2026-04-02,300",
+  );
+  const dialog = page.getByRole("dialog");
+  await page.getByRole("searchbox").fill("Which records?");
+  await button(page, "Ask").click();
+  for (const field of ["status", "due_date", "amount"])
+    await dialog.getByLabel("Share " + field).check();
+  const send = button(page, "Send to model");
+  const select = dialog.getByLabel("Shared field");
+  const review = button(page, "Review clarification");
+  await send.click();
+  await select.selectOption("c2");
+  await expect(review).toBeDisabled();
+  await dialog.getByLabel("Before (exclusive)").fill("2026-04-01");
+  await review.click();
+  await expect(dialog).toContainText(
+    "Only include rows where due_date is before 2026-04-01.",
+  );
+  await send.click();
+  await select.selectOption("c1");
+  await dialog.getByLabel("Exact value").fill('Needs "QA"');
+  await review.click();
+  await send.click();
+  await button(page, "Count rows").click();
+  await send.click();
+  await select.selectOption("c1");
+  await button(page, "Count distinct values").click();
+  await send.click();
+  await select.selectOption("c3");
+  await review.click();
+  await send.click();
+  await expect(dialog).toContainText("A local check stopped");
+  await expect(dialog).toContainText("add or accurately label");
+  await expect(select).toHaveCount(0);
+  await button(page, "Review fields").click();
+  await button(page, "Remove clarification").click();
+  await send.click();
+  await expect(dialog).toContainText("exact values and boundaries");
+  await expect(select).toHaveCount(0);
+  await button(page, "Review fields").click();
+  await send.click();
+  await expect(dialog).toContainText("Filtering group totals is unavailable.");
+  await expect(button(page, "Run calculation")).toHaveCount(0);
+  expect(requests.map((r) => r.focus)).toEqual([
+    undefined,
+    { kind: "cutoff", column: "c2", value: "2026-04-01" },
+    { kind: "status", column: "c1", value: 'Needs "QA"' },
+    { kind: "rows" },
+    { kind: "identifier", column: "c1" },
+    { kind: "measure", column: "c3" },
+    undefined,
+    undefined,
+  ]);
+  expect(requests[2]!.question).toBe(
+    "Which records? Only include rows where status is " +
+      JSON.stringify('Needs "QA"') +
+      ".",
+  );
+});
+
+test("editing preserves review settings until cancellation, a different file or a changed revision", async ({
+  page,
+}) => {
+  const { requests } = await mockClarifications(page, [
+    "identifier",
+    "identifier",
+    "identifier",
+  ]);
+  await activate(page, text);
+  const dialog = page.getByRole("dialog");
+  const ask = button(page, "Ask");
+  const search = page.getByRole("searchbox");
+  for (const change of ["cancel", "revision", "file"]) {
+    await search.fill("Count records");
+    await ask.click();
+    await expect(dialog.getByLabel("Share vehicle_id")).not.toBeChecked();
+    await dialog.getByLabel("Share vehicle_id").check();
+    await dialog.getByLabel("Label for vehicle_id").fill("asset");
+    await button(page, "Send to model").click();
+    await button(page, "Edit question").click();
+    if (change === "cancel") {
+      await ask.click();
+      await expect(dialog.getByLabel("Label for vehicle_id")).toHaveValue(
+        "asset",
+      );
+      await button(page, "Cancel").click();
+    } else {
+      if (change === "revision") {
+        await button(page, "Edit sale_year").click();
+        await button(page, "Confirm type").click();
+      } else {
+        await activate(page, text, "fresh.csv");
+      }
+      await expect(search).toHaveValue("");
+    }
+  }
+  expect(requests).toHaveLength(3);
+});
+
+async function reviewCategories(
+  page: Page,
+  filters: Condition[],
+  checks: CategoryCheck[],
+  group_by?: Plan["group_by"],
+) {
+  const requests = { plans: 0, queries: 0 };
+  await page.route("**/api/v1/planner", (route) =>
+    route.fulfill({
+      json: {
+        enabled: true,
+        local: true,
+        host: "localhost",
+        model: "offline-test",
+      },
+    }),
+  );
+  await page.route("**/api/v1/plan", (route) => {
+    requests.plans++;
+    return route.fulfill({
+      json: {
+        status: "review",
+        reason: null,
+        latency_ms: 2,
+        attempts: 1,
+        plan: {
+          revision: route.request().postDataJSON().revision,
+          operation: "count_rows",
+          filters,
+          group_by,
+        },
+        category_checks: checks,
+      },
+    });
+  });
+  await activate(
+    page,
+    "category,status\nB2B,Unpaid\nb2b,Paid\nb2b,Unpaid",
+    "bills.csv",
+  );
+  page.on("request", (req) => {
+    if (req.url().endsWith("/query")) requests.queries++;
+  });
+  await page.getByRole("searchbox").fill("How many bills match?");
+  await button(page, "Ask").click();
+  await button(page, "Send to model").click();
+  await expect(page.getByRole("dialog")).toHaveAccessibleName(
+    "Review calculation",
+  );
+  return requests;
+}
+
+test("review warns once about a fixed group without changing the plan", async ({
+  page,
+}) => {
+  const requests = await reviewCategories(
+    page,
+    [
+      { column: "c1", operator: "eq", value: "B2B" },
+      { column: "c1", operator: "eq", value: "B2B" },
+    ],
+    [],
+    { column: "c1", interval: "value" },
+  );
+  const dialog = page.getByRole("dialog");
+  const warning = dialog.getByText(
+    "At most one group can match. Check the category filter.",
+  );
+  await expect(warning).toHaveCount(1);
+  await expect(button(page, "Run calculation")).toBeEnabled();
+  await dialog.getByRole("button", { name: "Filters", exact: true }).click();
+  await button(page, "Clear all").click();
+  await expect(warning).toHaveCount(0);
+  await button(page, "Restore model proposal").click();
+  await expect(warning).toBeVisible();
+  await dialog.getByRole("button", { name: "Group by", exact: true }).click();
+  await dialog.getByLabel("Column").selectOption("c2");
+  await button(page, "Apply").click();
+  await expect(warning).toHaveCount(0);
+  expect(requests).toEqual({ plans: 1, queries: 0 });
+});
+
+test("category spelling changes only on request and survives filter reordering", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  const requests = await reviewCategories(
+    page,
+    [
+      { column: "c1", operator: "eq", value: "B2B" },
+      { column: "c2", operator: "eq", value: "unpaid" },
+    ],
+    [{ index: 1, status: "suggestion", candidate: "Unpaid" }],
+  );
+  const dialog = page.getByRole("dialog");
+  const use = button(page, "Use Unpaid");
+  await expect(
+    dialog.getByText("status is unpaid", { exact: true }),
+  ).toBeVisible();
+  expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+    true,
+  );
+  await use.click();
+  await expect(
+    dialog.getByText("status is Unpaid", { exact: true }),
+  ).toBeVisible();
+  await expect(use).toHaveCount(0);
+  await button(page, "Restore model proposal").click();
+  await expect(use).toBeVisible();
+  await dialog.getByRole("button", { name: "Filters", exact: true }).click();
+  await dialog.getByLabel("Remove condition").first().click();
+  await button(page, "Apply").click();
+  await use.click();
+  expect(requests).toEqual({ plans: 1, queries: 0 });
+  await button(page, "Run calculation").click();
+  await expect(result(page).locator("strong")).toHaveText("2");
+  expect(requests).toEqual({ plans: 1, queries: 1 });
+});
+
+test("ambiguous categories can be edited and unmatched categories can return no rows", async ({
+  page,
+}) => {
+  const requests = await reviewCategories(
+    page,
+    [
+      { column: "c1", operator: "eq", value: "B2b" },
+      { column: "c2", operator: "eq", value: "Cancelled" },
+    ],
+    [
+      { index: 0, status: "ambiguous", candidate: null },
+      { index: 1, status: "unmatched", candidate: null },
+    ],
+  );
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("Several spellings");
+  await expect(dialog.getByRole("button", { name: /^Use / })).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Filters", exact: true }).click();
+  await dialog.getByLabel("Filter value").first().fill("B2B");
+  await button(page, "Apply").click();
+  await expect(dialog).not.toContainText("Several spellings");
+  await expect(dialog).toContainText("No exact match in this column");
+  await button(page, "Run calculation").click();
+  await expect(page.getByText("No rows match these filters.")).toBeVisible();
+  expect(requests).toEqual({ plans: 1, queries: 1 });
 });

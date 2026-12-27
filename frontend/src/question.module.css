@@ -59,6 +59,46 @@
 .hint p {
   font-size: 15px;
 }
+.notice {
+  margin: 3px 0 8px;
+  font-size: 15px;
+  color: var(--muted);
+}
+.notice button {
+  display: block;
+  max-width: 100%;
+  margin-top: 4px;
+  padding: 4px 10px;
+  background: var(--soft);
+  color: var(--accent);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+.notice button:hover {
+  border-color: var(--accent);
+}
+.clarify {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.clarify label {
+  display: grid;
+  gap: 4px;
+  font-size: 15px;
+  min-width: 0;
+}
+.clarify :is(select, input) {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--line);
+  padding: 8px;
+  border-radius: 5px;
+}
+.clarify .edits {
+  margin-bottom: 0;
+}
 .hint summary {
   color: var(--accent);
 }

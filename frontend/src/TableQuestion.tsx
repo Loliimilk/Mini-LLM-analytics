@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   ChevronDown,
   ChevronRight,
@@ -12,15 +18,24 @@ import {
   type Plan,
   type PlannerInfo,
   type Proposal,
+  type QuestionFocus,
   type ReviewedInput,
   type Session,
 } from "./api";
-import { PlanReview, explanations } from "./PlanReview";
+import { PlanReview } from "./PlanReview";
+import { ClarifyQuestion, clarification } from "./ClarifyQuestion";
 import { Dialog } from "./Dialog";
 import s from "./workspace.module.css";
 import q from "./question.module.css";
 
 type Props = { session: Session; apply: (plan: Plan) => void };
+type Draft = {
+  provider: Extract<PlannerInfo, { enabled: true }>;
+  columns: { id: string; label: string; selected: boolean }[];
+  definition: string;
+  shareUnits: boolean;
+  focus?: QuestionFocus;
+};
 
 type Example = {
   text: string;
@@ -39,18 +54,31 @@ function Review({
   preset,
   close,
   apply,
-}: Props & { question: string; preset?: Example; close: () => void }) {
+  saved,
+  edit,
+  providerChanged,
+}: Props & {
+  question: string;
+  preset?: Example;
+  close: () => void;
+  saved?: Draft;
+  edit: (draft: Draft) => void;
+  providerChanged: () => void;
+}) {
   const { profile } = session;
   const [provider, setProvider] = useState<PlannerInfo>();
-  const [columns, setColumns] = useState(() =>
-    profile.columns.map((c) => ({
-      id: c.id,
-      label: c.name.slice(0, 80),
-      selected: false,
-    })),
+  const [columns, setColumns] = useState(
+    () =>
+      saved?.columns ??
+      profile.columns.map((c) => ({
+        id: c.id,
+        label: c.name.slice(0, 80),
+        selected: false,
+      })),
   );
-  const [definition, setDefinition] = useState("");
-  const [shareUnits, setShareUnits] = useState(false);
+  const [definition, setDefinition] = useState(saved?.definition ?? "");
+  const [shareUnits, setShareUnits] = useState(saved?.shareUnits ?? false);
+  const [focus, setFocus] = useState(saved?.focus);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [proposal, setProposal] = useState<Proposal>();
@@ -60,7 +88,17 @@ function Review({
     plannerInfo(session)
       .then((data) => {
         if (!mounted) return;
-        if (data.enabled && data.local)
+        if (
+          saved &&
+          (!data.enabled ||
+            saved.provider.host !== data.host ||
+            saved.provider.local !== data.local ||
+            saved.provider.model !== data.model)
+        ) {
+          providerChanged();
+          return;
+        }
+        if (!saved && data.enabled && data.local)
           setColumns((items) => items.map((c) => ({ ...c, selected: true })));
         setProvider(data);
       })
@@ -71,7 +109,11 @@ function Review({
       mounted = false;
       controller.current?.abort();
     };
-  }, [session]);
+  }, [session, saved, providerChanged]);
+  function editQuestion() {
+    if (provider?.enabled)
+      edit({ provider, columns, definition, shareUnits, focus });
+  }
   const selected = columns.flatMap(({ id, label, selected }, i) => {
     if (!selected) return [];
     const c = profile.columns[i]!;
@@ -91,15 +133,22 @@ function Review({
   // A generated example must never silently reinsert a renamed or unchecked header.
   const source = selected.find((c) => c.id === preset?.field);
   const missingSource = !!preset?.field && !source;
+  const detail = focus && clarification(focus, selected);
+  const base =
+    preset?.render && source ? preset.render(source.label) : question;
   const input: ReviewedInput = {
-    question: preset?.render && source ? preset.render(source.label) : question,
+    question: detail ? base + " " + detail : base,
     columns: selected,
     ...(definition.trim() ? { row_definition: definition.trim() } : {}),
   };
   const names = new Set(selected.map((c) => c.label.toLowerCase()));
   const invalid = names.has("") || names.size !== selected.length;
   const blocked =
-    invalid || !selected.length || missingSource || input.question.length > 500;
+    invalid ||
+    !selected.length ||
+    missingSource ||
+    input.question.length > 500 ||
+    (focus && !detail);
   async function send() {
     if (!provider?.enabled || busy || blocked) return;
     const pending = new AbortController();
@@ -112,6 +161,7 @@ function Review({
         provider,
         input,
         pending.signal,
+        focus,
       );
       if (!pending.signal.aborted) setProposal(answer);
     } catch (err) {
@@ -121,9 +171,6 @@ function Review({
     }
   }
   const plan = proposal?.plan;
-  const timeFields = selected.filter(
-    (c) => c.type === "date" || c.type === "year",
-  );
   return (
     <Dialog
       title={
@@ -137,9 +184,11 @@ function Review({
       }
       close={close}
     >
-      <p className={q.question} dir="auto">
-        {input.question}
-      </p>
+      {provider && (
+        <p className={q.question} dir="auto">
+          {input.question}
+        </p>
+      )}
       {!provider && !error && <p role="status">Checking provider…</p>}
       {provider && !provider.enabled && (
         <p role="status">
@@ -164,6 +213,16 @@ function Review({
             </p>
           ) : (
             <>
+              {focus && (
+                <div className={q.notice}>
+                  {detail
+                    ? "Your question includes this clarification. We check the selection locally."
+                    : "Reselect the field or remove this clarification to continue."}
+                  <button onClick={() => setFocus(undefined)}>
+                    Remove clarification
+                  </button>
+                </div>
+              )}
               <p>
                 {provider.local
                   ? "Uncheck fields you want to keep private."
@@ -270,34 +329,37 @@ function Review({
       {proposal && (
         <>
           {!plan && (
-            <p role="status">
-              {proposal.reason === "date_field" && timeFields.length > 1 ? (
-                <>
-                  Which date or year do you mean? Specify{" "}
-                  <bdi>{timeFields.map((c) => c.label).join(" or ")}</bdi> in
-                  the question.
-                </>
-              ) : proposal.reason ? (
-                explanations[proposal.reason]
-              ) : proposal.status === "clarify" ? (
-                "Which values should be counted or measured? Specify the column, date range and whether you mean rows or distinct values."
-              ) : (
-                explanations.operation
-              )}
+            <ClarifyQuestion
+              proposal={proposal}
+              columns={selected}
+              withheld={selected.length < columns.length}
+              review={(next) => {
+                setFocus(next);
+                setProposal(undefined);
+              }}
+            />
+          )}
+          {proposal.review_issue && (
+            <p className={q.hint}>
+              {proposal.attempts === 0
+                ? "Checked locally. Nothing was sent to the model."
+                : "A local check stopped the model’s proposal before calculation."}
             </p>
           )}
-          <details className={q.hint}>
-            <summary>Model request</summary>
-            <p>
-              {proposal.latency_ms.toLocaleString("en-US")} ms ·{" "}
-              {proposal.attempts}{" "}
-              {proposal.attempts === 1 ? "attempt" : "attempts"}
-            </p>
-            <p>
-              Input tokens {proposal.input_tokens ?? "unknown"} · Output tokens{" "}
-              {proposal.output_tokens ?? "unknown"}
-            </p>
-          </details>
+          {proposal.attempts > 0 && (
+            <details className={q.hint}>
+              <summary>Model request</summary>
+              <p>
+                {proposal.latency_ms.toLocaleString("en-US")} ms ·{" "}
+                {proposal.attempts}{" "}
+                {proposal.attempts === 1 ? "attempt" : "attempts"}
+              </p>
+              <p>
+                Input tokens {proposal.input_tokens ?? "unknown"} · Output
+                tokens {proposal.output_tokens ?? "unknown"}
+              </p>
+            </details>
+          )}
         </>
       )}
       {error && <p role="alert">{error}</p>}
@@ -305,14 +367,21 @@ function Review({
         <PlanReview
           session={session}
           original={plan}
+          categoryChecks={proposal.category_checks}
+          sharedColumns={input.columns}
           apply={apply}
-          close={close}
+          close={editQuestion}
         />
       ) : (
         <div className={s.split + " " + q.actions}>
-          <button onClick={close}>
+          <button onClick={proposal ? editQuestion : close}>
             {busy ? "Close" : proposal ? "Edit question" : "Cancel"}
           </button>
+          {proposal && (
+            <button onClick={() => setProposal(undefined)}>
+              Review fields
+            </button>
+          )}
           {provider?.enabled && !busy && !proposal && (
             <button className={s.primary} disabled={blocked} onClick={send}>
               Send to model
@@ -330,6 +399,8 @@ export function TableQuestion({
   history,
 }: Props & { history: ReactNode }) {
   const [question, setQuestion] = useState("");
+  const [saved, setSaved] = useState<Draft>();
+  const [providerReset, setProviderReset] = useState(false);
   const [dialog, setDialog] = useState<"review" | "examples">();
   const input = useRef<HTMLInputElement>(null);
   const { columns } = session.profile;
@@ -350,10 +421,25 @@ export function TableQuestion({
       ? [example(date, (name) => "Count rows by year of " + name + ".")]
       : []),
   ].filter(({ text }) => text.length <= 500);
-  function close() {
+  const preset = examples.find((e) => e.text === question.trim());
+  const alias = saved?.columns.find(
+    (c) => c.selected && c.id === preset?.field,
+  );
+  // Editing a generated question must start from the label the user approved.
+  const editable =
+    alias && preset?.render ? preset.render(alias.label.trim()) : question;
+  function close(draft?: Draft) {
+    setSaved(draft);
     setDialog(undefined);
     requestAnimationFrame(() => input.current?.focus({ preventScroll: true }));
   }
+  const providerChanged = useCallback(() => {
+    setSaved(undefined);
+    setQuestion("");
+    setDialog(undefined);
+    setProviderReset(true);
+    requestAnimationFrame(() => input.current?.focus({ preventScroll: true }));
+  }, []);
   return (
     <>
       <section className={s.ask + " " + q.ask}>
@@ -372,8 +458,12 @@ export function TableQuestion({
               placeholder="Ask about this table"
               autoComplete="off"
               maxLength={500}
-              value={question}
-              onChange={(e) => setQuestion(e.target.value)}
+              value={editable}
+              onChange={(e) => {
+                setQuestion(e.target.value);
+                setProviderReset(false);
+                if (saved?.focus) setSaved({ ...saved, focus: undefined });
+              }}
             />
             {history}
             <button type="button" onClick={() => setDialog("examples")}>
@@ -386,9 +476,15 @@ export function TableQuestion({
             <CornerDownLeft />
           </button>
         </form>
+        {providerReset && (
+          <p role="status">
+            The provider changed. Start a new question and review the fields
+            again.
+          </p>
+        )}
       </section>
       {dialog === "examples" && (
-        <Dialog title="Examples" close={close}>
+        <Dialog title="Examples" close={() => close()}>
           <p>Choose a question to edit before sharing.</p>
           {examples.map(({ text }) => (
             <button
@@ -396,6 +492,7 @@ export function TableQuestion({
               className={s.option}
               onClick={() => {
                 setQuestion(text);
+                setProviderReset(false);
                 close();
               }}
             >
@@ -408,10 +505,14 @@ export function TableQuestion({
       {dialog === "review" && (
         <Review
           question={question.trim()}
-          preset={examples.find((e) => e.text === question.trim())}
+          preset={preset}
           session={session}
-          close={close}
+          close={() => close()}
+          saved={saved}
+          edit={close}
+          providerChanged={providerChanged}
           apply={(next) => {
+            setSaved(undefined);
             setDialog(undefined);
             apply(next);
           }}

@@ -3,6 +3,7 @@ import {
   conditionFor,
   displayValue,
   eligible,
+  fixedGroupColumn,
   groupFilters,
   modes,
   operators,
@@ -22,6 +23,24 @@ function column(kind: string): Column {
   };
 }
 describe("typed plans", () => {
+  it("flags only exact filters on the value grouping column", () => {
+    const plan: Plan = {
+      revision: "r",
+      operation: "count_rows",
+      filters: [{ column: "c1", operator: "eq", value: "2026-03-19" }],
+    };
+    expect(fixedGroupColumn(plan)).toBeUndefined();
+    plan.group_by = { column: "c2" };
+    expect(fixedGroupColumn(plan)).toBeUndefined();
+    plan.group_by = { column: "c1", interval: "year" };
+    expect(fixedGroupColumn(plan)).toBeUndefined();
+    plan.group_by = { column: "c1" };
+    expect(fixedGroupColumn(plan)).toBe("c1");
+    plan.group_by.interval = "value";
+    expect(fixedGroupColumn(plan)).toBe("c1");
+    plan.filters = [{ column: "c1", operator: "gte", value: "2026-03-19" }];
+    expect(fixedGroupColumn(plan)).toBeUndefined();
+  });
   it("only offers numeric measures for numbers", () => {
     const columns = ["year", "identifier", "date", "number", "boolean"].map(
       column,

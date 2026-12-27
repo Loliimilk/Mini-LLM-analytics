@@ -58,6 +58,12 @@ export function groupName(profile: Profile, by: NonNullable<Plan["group_by"]>) {
   const name = columnName(profile, by.column);
   return by.interval === "year" ? "year of " + name : name;
 }
+export function fixedGroupColumn(plan: Plan) {
+  const by = plan.group_by;
+  if (!by || (by.interval ?? "value") !== "value") return;
+  if (plan.filters.some((f) => f.column === by.column && f.operator === "eq"))
+    return by.column;
+}
 export function titleFor(profile: Profile, plan: Plan) {
   const measure =
     plan.operation === "count_rows"

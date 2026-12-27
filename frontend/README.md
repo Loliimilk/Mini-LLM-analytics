@@ -109,9 +109,35 @@ Changing the draft resets this confirmation. You can use any local field
 in a correction. Changes are never sent back to the model. A clarification
 or refusal keeps the previous calculation visible and offers no run button.
 
-The model sees no cell samples. It can misspell a category or pick a valid
-but unintended column. Check the filters and source rows. **Model request**
-shows measured latency, attempts and available token counts before you run.
+The model sees no cell samples. For an exact category filter, the local
+service checks the spelling against the column. If the proposal says
+`unpaid` and the only matching spelling is `Unpaid`, select **Use Unpaid**
+to change the draft. If several spellings match, enter the exact one in
+**Filters**. You can also keep the original spelling and run an empty
+selection. Check the filters and source rows for unintended matches.
+An exact filter on the grouping column can leave at most one group.
+The review flags this combination so you can keep or edit it.
+**Model request** shows measured latency, attempts and available token
+counts before you run.
+
+### Clarify a question
+
+When two dates could define a period, choose the intended shared field
+and select **Review clarification**. For a count, choose distinct values
+or **Count rows**. A cutoff means strictly before the date you enter.
+The next review shows the exact sentence added to the question. Select
+**Remove clarification** to drop it. The field binding stays in the local
+API. The sentence, including any value you type, goes into the reviewed
+model request. Nothing is resubmitted until you choose **Send to model**.
+
+**Review fields** lets you add a withheld field explicitly or correct a
+label. You can also keep the field private and use the local controls.
+**Edit question** returns to the search box and retains the sharing choices,
+aliases and row description for this table revision and provider. Changing
+the question clears the previous clarification. Cancellation, switching
+files, changing column types or switching providers clears the draft.
+Local checks can stop a request before any provider call. The dialog
+distinguishes this case from a proposal rejected after the call.
 
 ### Local CPU option
 

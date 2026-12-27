@@ -1,0 +1,47 @@
+.origin {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 34px;
+  margin-top: 6px;
+  font-size: 15px;
+  color: var(--muted);
+}
+.origin + h3 {
+  margin-top: 0;
+}
+.filters {
+  margin: 4px 0;
+  padding-inline-start: 20px;
+}
+.types {
+  margin: 4px 0 10px;
+  font-size: 15px;
+}
+.types summary {
+  color: var(--accent);
+}
+.types[open] summary svg {
+  transform: rotate(90deg);
+}
+.types dl {
+  margin: 0;
+}
+.types dl > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1px 12px;
+  justify-content: space-between;
+  border-top: 1px solid var(--rule);
+  padding-block: 5px;
+}
+.types dd,
+.types small {
+  margin: 0;
+  display: block;
+  color: var(--muted);
+}
+.types small {
+  font-size: 14px;
+}

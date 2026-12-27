@@ -265,10 +265,28 @@ export type Reason =
   | "column_type"
   | "missing_data"
   | "operation";
+export type ReviewIssue =
+  | "missing_measure"
+  | "measure"
+  | "date_field"
+  | "cutoff"
+  | "group_threshold"
+  | "filter"
+  | "identifier";
+export type QuestionFocus =
+  | { kind: "rows" }
+  | { kind: "measure" | "identifier" | "date_field"; column: string }
+  | { kind: "cutoff" | "status"; column: string; value: string };
+export type CategoryCheck = { index: number } & (
+  | { status: "suggestion"; candidate: string }
+  | { status: "ambiguous" | "unmatched"; candidate: null }
+);
 export interface Proposal {
   reason: Reason | null;
+  review_issue?: ReviewIssue | null;
   status: "review" | "clarify" | "unsupported";
   plan: Plan | null;
+  category_checks?: CategoryCheck[];
   latency_ms: number;
   attempts: number;
   input_tokens: number | null;
@@ -286,6 +304,7 @@ export function proposePlan(
   provider: Extract<PlannerInfo, { enabled: true }>,
   input: ReviewedInput,
   signal: AbortSignal,
+  focus?: QuestionFocus,
 ) {
   return request<Proposal>(
     "plan",
@@ -298,6 +317,8 @@ export function proposePlan(
       signal: AbortSignal.any([signal, AbortSignal.timeout(210000)]),
       body: JSON.stringify({
         question: input.question,
+        // Local consistency check only. The reviewed question contains the clarification.
+        focus,
         row_definition: input.row_definition,
         // The server binds types and confirmation flags to the current revision.
         columns: input.columns.map(({ id, label, unit }) => ({
@@ -321,7 +342,12 @@ export function proposeSales(
   signal: AbortSignal,
 ) {
   return request<
-    Omit<Proposal, "plan" | "status" | "reason"> & { decision: SalesDecision }
+    Omit<
+      Proposal,
+      "plan" | "status" | "reason" | "category_checks" | "review_issue"
+    > & {
+      decision: SalesDecision;
+    }
   >(
     "sales/plan",
     {
