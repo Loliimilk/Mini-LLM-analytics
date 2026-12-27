@@ -32,7 +32,11 @@ import { Dialog } from "./Dialog";
 import s from "./workspace.module.css";
 import q from "./question.module.css";
 
-type Props = { session: Session; apply: (plan: Plan) => void };
+type Props = {
+  session: Session;
+  apply: (plan: Plan) => void;
+  reviewColumns: () => void;
+};
 const choiceLabels = {
   measure: "measure",
   identifier: "identifier",
@@ -64,6 +68,7 @@ function example(
 }
 function Review({
   session,
+  reviewColumns,
   question,
   preset,
   close,
@@ -363,6 +368,10 @@ function Review({
               columns={selected}
               choices={choices}
               withheld={selected.length < columns.length}
+              reviewColumns={() => {
+                editQuestion();
+                reviewColumns();
+              }}
               review={(next) => {
                 setChoices(withClarification(choices, next));
                 setProposal(undefined);
@@ -429,6 +438,7 @@ function Review({
 export function TableQuestion({
   session,
   apply,
+  reviewColumns,
   history,
 }: Props & { history: ReactNode }) {
   const [question, setQuestion] = useState("");
@@ -540,6 +550,7 @@ export function TableQuestion({
           question={question.trim()}
           preset={preset}
           session={session}
+          reviewColumns={reviewColumns}
           close={() => close()}
           saved={saved}
           edit={close}

@@ -152,7 +152,7 @@ async def test_only_approved_schema_leaves_api_and_review_matches_manual(case):
     "question,issue,status,reason",
     [
         ("How much tax did we pay?", "missing_measure", "unsupported", "missing_data"),
-        ("How many rows in 2026?", "date_field", "clarify", "date_field"),
+        ("How many rows in 2026?", "no_shared_date", "clarify", "date_field"),
         ("Sum the cost of overdue jobs", "cutoff", "clarify", "scope"),
         ("Show teams whose total exceeds 100", "group_threshold", "unsupported", "operation"),
     ],
@@ -218,6 +218,51 @@ async def test_year_breakdown_respects_the_selected_event(case, column, label, i
     result = (await client.post(PREFIX + "/query", json=review["plan"])).json()
     assert {g["key"]: g["value"] for g in result["groups"]} == expected
     assert len(calls) == 1
+
+
+@pytest.mark.parametrize("reading,source_row", [("Date (MM/DD/YYYY)", 1), ("Date (DD/MM/YYYY)", 2)])
+async def test_confirm_date_order_before_requesting_a_new_plan(case, reading, source_row):
+    client, body, calls, replies = case
+    body.update(
+        revision=await open_general(client, "mixed"),
+        question="How many observations are from March 2024?",
+        columns=[{"id": "c1", "label": "code"}],
+    )
+    hidden = (await client.post(PREFIX + "/plan", json=body)).json()
+    assert hidden["review_issue"] == "no_shared_date"
+    body["columns"] = [{"id": "c2", "label": "event"}]
+    step = (await client.post(PREFIX + "/plan", json=body)).json()
+    assert step["status"] == "clarify" and step["plan"] is None
+    assert step["reason"] == step["review_issue"] == "date_order"
+    assert step["attempts"] == 0 and not calls
+    assert "03/04/2024" not in json.dumps(step)
+
+    edit = {"revision": body["revision"], "column": "c2", "reading": reading}
+    updated = (await client.patch(PREFIX + "/table", json=edit)).json()
+    assert (await client.post(PREFIX + "/plan", json=body)).status_code == 409
+    assert not calls
+    body["revision"] = updated["revision"]
+    replies.append(
+        {
+            **COUNT,
+            "filters": [
+                {"column": "c2", "operator": "gte", "value": "2024-03-01"},
+                {"column": "c2", "operator": "lt", "value": "2024-04-01"},
+            ],
+        }
+    )
+    proposal = (await client.post(PREFIX + "/plan", json=body)).json()
+    assert proposal["status"] == "review"
+    (call,) = calls
+    payload = json.loads(json.loads(call.content)["messages"][1]["content"])
+    assert payload == {
+        "question": body["question"],
+        "columns": [{"id": "c2", "label": "event", "type": "date", "confirmed": True}],
+    }
+    result = (await client.post(PREFIX + "/query", json=proposal["plan"])).json()
+    assert result["value"] == 1
+    rows = (await client.post(PREFIX + "/rows", json=proposal["plan"])).json()
+    assert [r["number"] for r in rows["rows"]] == [source_row]
 
 
 @pytest.mark.parametrize(

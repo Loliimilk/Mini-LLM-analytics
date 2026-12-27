@@ -26,7 +26,7 @@ export const explanations: Record<Reason, string> = {
   date_field:
     "Which date or year should the filter use? Name the column and the period.",
   date_order:
-    "Check the date order in Review columns. Choose the correct date format before asking again.",
+    "The day and month could be reversed. In Review columns, check the preview and choose DD/MM/YYYY or MM/DD/YYYY before asking again.",
   identifier:
     "Which column identifies one item? Name it and specify whether to count rows or distinct values.",
   column_type:

@@ -221,6 +221,7 @@ function Analysis({
         <TableQuestion
           session={session}
           apply={run}
+          reviewColumns={review}
           history={
             <HistoryButton
               file={fileName}

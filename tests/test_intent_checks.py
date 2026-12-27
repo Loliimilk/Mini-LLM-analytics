@@ -98,7 +98,7 @@ def test_tax_rate_is_not_a_tax_amount_and_only_shared_aliases_count(table):
 def test_dates_hidden_available_or_ambiguous(table):
     q = "How many rows in 2025?"
     hidden = request_for(table, q, share={"c1": "key"})
-    assert request_issue(table, hidden).code == "date_field"
+    assert request_issue(table, hidden).code == "no_shared_date"
     ambiguous = request_for(table, q)
     assert request_issue(table, ambiguous).code == "date_field"
     approved = request_for(table, q, share={"c1": "key", "c2": "event_date"})
@@ -179,6 +179,12 @@ def test_annual_breakdown_cannot_hide_a_second_dimension(table):
     )
     annual = plan_for(table, "count_rows", None, group="c2", interval="year")
     assert review_issue(table, request, annual).code == "grouping"
+
+
+@pytest.mark.parametrize("values", ["13/04/2024", "03/03/2024", "00/02/2024", "not a date"])
+def test_only_ambiguous_shared_text_suggests_checking_date_order(values):
+    table = profile_table(read_table(f"field\n{values}\n".encode(), "events.csv"))
+    assert request_issue(table, request_for(table, "Count rows in 2024")).code == "no_shared_date"
 
 
 def test_a_choice_cannot_turn_a_hidden_measure_into_a_different_fact(table):

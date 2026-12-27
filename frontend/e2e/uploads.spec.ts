@@ -688,7 +688,10 @@ test("generated questions use only the selected alias and reviewed row definitio
   await dialog.getByLabel("Share repair_cost").check();
   expect(calls).toBe(0);
   await button(page, "Send to model").click();
-  await expect(dialog.getByRole("status")).toContainText("Which date or year");
+  await expect(dialog.getByRole("status")).toContainText(
+    "No shared field is a date or year",
+  );
+  await expect(dialog.getByLabel("Shared field")).toHaveCount(0);
   await expect(button(page, "Run calculation")).toHaveCount(0);
   await button(page, "Edit question").click();
   await expect(page.getByRole("searchbox")).toHaveValue(
@@ -816,13 +819,82 @@ async function mockClarifications(
         reason: issue ? "scope" : null,
         review_issue: issue === "scope" ? null : issue,
         plan: issue ? null : { revision: body.revision, ...plan },
-        attempts: issue === "date_field" || issue === "status" ? 0 : 1,
+        attempts:
+          issue &&
+          ["date_field", "date_order", "no_shared_date", "status"].includes(
+            issue,
+          )
+            ? 0
+            : 1,
         latency_ms: 1,
       },
     });
   });
   return { provider, requests };
 }
+
+test("confirm a date format and review the new revision before calculating", async ({
+  page,
+}) => {
+  const { requests } = await mockClarifications(
+    page,
+    ["no_shared_date", "date_order"],
+    {
+      operation: "count_rows",
+      filters: [
+        { column: "c2", operator: "gte", value: "2024-03-01" },
+        { column: "c2", operator: "lt", value: "2024-04-01" },
+      ],
+    },
+  );
+  await activate(
+    page,
+    "code,when\n0007,03/04/2024\n007,04/03/2024\n0007,",
+    "events.csv",
+  );
+  const dialog = page.getByRole("dialog");
+  const question = "How many observations are from March 2024?";
+  await page.getByRole("searchbox").fill(question);
+  await button(page, "Ask").click();
+  await dialog.getByLabel("Share code").check();
+  await button(page, "Send to model").click();
+  await expect(dialog.getByRole("status")).toContainText(
+    "No shared field is a date or year",
+  );
+  await expect(dialog).not.toContainText("when");
+  await button(page, "Review fields").click();
+  await dialog.getByLabel("Share code").uncheck();
+  await dialog.getByLabel("Share when").check();
+  await dialog.getByLabel("Label for when").fill("event");
+  await button(page, "Send to model").click();
+  await expect(dialog).toContainText("DD/MM/YYYY or MM/DD/YYYY");
+  await expect(dialog).toContainText("Nothing was sent to the model.");
+  await expect(dialog.getByRole("combobox")).toHaveCount(0);
+  await expect(dialog).not.toContainText("03/04/2024");
+  await dialog.getByRole("button", { name: "Review columns" }).click();
+  await dialog.getByRole("button", { name: /^when/ }).click();
+  await dialog.getByRole("combobox").selectOption("Date (DD/MM/YYYY)");
+  await expect(dialog.getByText("2024-03-04")).toBeVisible();
+  await button(page, "Apply type").click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole("searchbox")).toHaveValue("");
+  await page.getByRole("searchbox").fill(question);
+  await button(page, "Ask").click();
+  await expect(dialog.getByLabel("Share when")).not.toBeChecked();
+  await expect(button(page, "Send to model")).toBeDisabled();
+  expect(requests).toHaveLength(2);
+  await dialog.getByLabel("Share when").check();
+  await button(page, "Send to model").click();
+  await expect(button(page, "Run calculation")).toBeVisible();
+  expect(requests[2]!.revision).not.toBe(requests[1]!.revision);
+  expect(requests[2]!.columns).toEqual([{ id: "c2", label: "when" }]);
+  await button(page, "Run calculation").click();
+  await expect(result(page).locator("strong")).toHaveText("1");
+  await expect(
+    source(page).getByRole("cell", { name: "007", exact: true }),
+  ).toBeVisible();
+  expect(requests).toHaveLength(3);
+});
 
 test("a clarification uses only approved aliases and requires a separate send", async ({
   page,
@@ -843,6 +915,7 @@ test("a clarification uses only approved aliases and requires a separate send", 
   await expect(dialog).toContainText("Nothing was sent to the model.");
   await expect(dialog).not.toContainText("Model request");
   await expect(dialog).not.toContainText("accident_date");
+  await expect(dialog).toContainText("No shared field is a date or year");
   await expect(dialog.getByLabel("Shared field")).toHaveCount(0);
   await button(page, "Review fields").click();
   await dialog.getByLabel("Share sale_year").check();

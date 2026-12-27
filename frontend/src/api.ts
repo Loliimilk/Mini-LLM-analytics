@@ -269,6 +269,8 @@ export type ReviewIssue =
   | "missing_measure"
   | "measure"
   | "date_field"
+  | "date_order"
+  | "no_shared_date"
   | "cutoff"
   | "status"
   | "grouping"

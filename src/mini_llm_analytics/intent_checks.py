@@ -1,7 +1,8 @@
 """Conservative local checks for English questions and reviewed, typed plans.
 
-Only user-selected labels and types participate. A check can withhold a plan,
-never invent a replacement, select a hidden column or execute a calculation.
+Only user-selected fields participate. A local date-format hint can inspect
+their text without sharing it. A check can withhold a plan, never invent a
+replacement, select a hidden column or execute a calculation.
 """
 
 import re
@@ -19,6 +20,8 @@ IssueCode = Literal[
     "missing_measure",
     "measure",
     "date_field",
+    "date_order",
+    "no_shared_date",
     "cutoff",
     "group_threshold",
     "filter",
@@ -38,6 +41,8 @@ class ReviewIssue(NamedTuple):
 
 _MEASURE = ReviewIssue("measure", "clarify", "scope")
 _DATE = ReviewIssue("date_field", "clarify", "date_field")
+_DATE_ORDER = ReviewIssue("date_order", "clarify", "date_order")
+_NO_SHARED_DATE = ReviewIssue("no_shared_date", "clarify", "date_field")
 _CUTOFF = ReviewIssue("cutoff", "clarify", "scope")
 _STATUS = ReviewIssue("status", "clarify", "scope")
 _GROUPING = ReviewIssue("grouping", "clarify", "scope")
@@ -103,6 +108,22 @@ def _dates(table: TableProfile, request: PlanRequest) -> set[str] | None:
         words.add("sale")
     named = {key for key, label in dates.items() if words & (label - {"date", "year", "on", "at"})}
     return named or set(dates)
+
+
+def _ambiguous_date_order(values: tuple) -> bool:
+    """Both slash formats must fit the column and give different dates for at least one row."""
+    differs = False
+    for value in values:
+        if value is None:
+            continue
+        match = re.fullmatch(r"([0-9]{1,2})/([0-9]{1,2})/([0-9]{4})", value.strip())
+        if not match:
+            return False
+        first, second, year = map(int, match.groups())
+        if not (1 <= first <= 12 and 1 <= second <= 12 and year):
+            return False
+        differs |= first != second
+    return differs
 
 
 def _measure(table: TableProfile, request: PlanRequest) -> set[str] | None:
@@ -321,7 +342,15 @@ def request_issue(table: TableProfile, request: PlanRequest) -> ReviewIssue | No
             ):
                 return _STATUS
     dates = _dates(table, request)
-    if dates is not None and len(dates) != 1:
+    if dates == set():
+        shared_text = _fields(table, request, "text")
+        if any(
+            c.id in shared_text and not c.confirmed and _ambiguous_date_order(c.values)
+            for c in table.columns
+        ):
+            return _DATE_ORDER
+        return _NO_SHARED_DATE
+    if dates and len(dates) > 1:
         return _DATE
     if measures and len(measures) > 1:
         return _MEASURE

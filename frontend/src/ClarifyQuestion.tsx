@@ -104,13 +104,24 @@ function promptFor(
   kind?: Exclude<QuestionFocus["kind"], "rows">;
   fields?: Fields;
   message: string;
+  checkColumns?: boolean;
 } {
   const issue = proposal.review_issue ?? proposal.reason;
   switch (issue) {
+    case "date_order":
+    case "column_type":
+      return { message: explanations[issue], checkColumns: true };
+    case "no_shared_date":
     case "date_field": {
       const fields = columns.filter(
         (c) => c.type === "date" || c.type === "year",
       );
+      if (issue === "no_shared_date" || !fields.length)
+        return {
+          message:
+            "No shared field is a date or year. Use Review fields to share one, or Review columns to check how the table was read.",
+          checkColumns: true,
+        };
       return {
         kind: issue,
         fields,
@@ -127,13 +138,21 @@ function promptFor(
         fields: columns,
         message: "Count rows or distinct values of one field?",
       };
-    case "cutoff":
+    case "cutoff": {
+      const fields = columns.filter((c) => c.type === "date");
+      if (!fields.length)
+        return {
+          message:
+            "A cutoff needs a full date. Use Review fields to share one, or Review columns to check its format.",
+          checkColumns: true,
+        };
       return {
         kind: issue,
-        fields: columns.filter((c) => c.type === "date"),
+        fields,
         message:
           "Which field must fall before the cutoff date? Specify any required status in your question.",
       };
+    }
     case "filter":
       return {
         message:
@@ -205,14 +224,16 @@ export function ClarifyQuestion({
   choices,
   withheld,
   review,
+  reviewColumns,
 }: {
   proposal: Proposal;
   columns: Fields;
   choices: QuestionFocus[];
   withheld: boolean;
   review: (focus: QuestionFocus) => void;
+  reviewColumns: () => void;
 }) {
-  const { kind, message, fields } = promptFor(proposal, columns);
+  const { kind, message, fields, checkColumns } = promptFor(proposal, columns);
   const previous = kind && choices.find((c) => groups[c.kind] === groups[kind]);
   const limit = previous?.kind === "threshold" ? previous : undefined;
   const [field, setField] = useState(limit?.column ?? "");
@@ -251,6 +272,11 @@ export function ClarifyQuestion({
   return (
     <>
       <p role="status">{message}</p>
+      {checkColumns && (
+        <button className={s.option} onClick={reviewColumns}>
+          Review columns
+        </button>
+      )}
       {previous && !numeric && (
         <p className={q.hint}>
           Your question already includes “{clarification(previous, columns)}”
