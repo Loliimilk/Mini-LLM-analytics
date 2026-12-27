@@ -1,0 +1,4 @@
+{"id": "long-gt", "table": "rentals", "status": "unsupported", "reason": "missing_data", "plan": null, "latency_ms": 114057.54, "attempts": [null, 200], "input_tokens": 668, "output_tokens": 30, "estimated_usd": null}
+{"id": "long-gte", "table": "rentals", "status": "unsupported", "reason": "missing_data", "plan": null, "latency_ms": 39833.47, "attempts": [200], "input_tokens": 668, "output_tokens": 30, "estimated_usd": null}
+{"id": "small-lt", "table": "orders", "status": "unsupported", "reason": "missing_data", "plan": null, "latency_ms": 25652.88, "attempts": [200], "input_tokens": 600, "output_tokens": 30, "estimated_usd": null}
+{"id": "small-lte", "table": "orders", "status": "unsupported", "reason": "missing_data", "plan": null, "latency_ms": 25168.41, "attempts": [200], "input_tokens": 600, "output_tokens": 30, "estimated_usd": null}

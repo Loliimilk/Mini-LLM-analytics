@@ -3,7 +3,12 @@
 import json
 from pathlib import Path
 
+from mini_llm_analytics.config import Settings
+from mini_llm_analytics.followup_eval import THRESHOLDS, prepare
 from mini_llm_analytics.followup_score import compare
+from mini_llm_analytics.general_score import expected_plan
+from mini_llm_analytics.intent_checks import request_issue, review_issue
+from mini_llm_analytics.table_executor import execute_table
 
 ROOT = Path("evals/reports/followup-v1-2026-12-27")
 
@@ -88,3 +93,43 @@ def test_frozen_check_and_later_review_are_separate():
     assert replay["second"]["cases"]["rye-average"]["category_warnings"] == []
     assert replay["second"]["cases"]["good-germination"]["review_issue"] == "filter"
     assert replay["second"]["cases"]["gallery-theme-breakdown"]["review_issue"] == "operation"
+
+
+def test_threshold_pairs_keep_their_boundary_rows_and_archive_all_failures():
+    root = ROOT.with_name("followup-threshold-v1-2026-12-27")
+    saved = json.loads((root / "comparison.json").read_text(encoding="utf-8"))
+    report = compare(root / "baseline", root / "clarified")
+    assert report == saved and report["suite"] == THRESHOLDS
+    before, after = report["first"], report["second"]
+    assert before["before_review"]["outcomes"] == {"unsupported": 4}
+    assert after["before_review"]["outcomes"] == {"no_matching_rows": 4}
+    for arm in (before, after):
+        assert arm["resolved"] == arm["before_review"]["correct"] == 0
+        assert not arm["wrong_proposals"]
+        assert arm["before_review"]["estimated_usd"] is None
+    assert {key: item["review_issue"] for key, item in after["cases"].items()} == {
+        "long-gt": "filter",
+        "long-gte": "filter",
+        "small-lt": "filter",
+        "small-lte": "threshold",
+    }
+
+    trials, _ = prepare(Settings("http://127.0.0.1", "offline", ""), THRESHOLDS)
+    answers = {
+        "long-gt": (2, [2, 4]),
+        "long-gte": (4, [2, 3, 4, 6]),
+        "small-lt": ({"East": 45}, [3]),
+        "small-lte": ({"East": 45, "West": 110}, [2, 3]),
+    }
+    assert len(trials) == len(answers)
+    for trial in trials:
+        plan = expected_plan(trial)
+        assert request_issue(trial.table, trial.request) is None
+        assert review_issue(trial.table, trial.request, plan) is None
+        result = execute_table(trial.table, plan)
+        value = {g.key: g.value for g in result.groups} if result.groups else result.value
+        assert (value, list(result.row_numbers)) == answers[trial.reference["id"]]
+        assert (value, list(result.row_numbers)) == (
+            trial.reference["value"],
+            trial.reference["rows"],
+        )

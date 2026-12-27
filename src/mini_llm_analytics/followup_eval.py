@@ -16,7 +16,8 @@ ROOT = Path("evals/followup-v1")
 SUITE = "followup-v1"
 SAFETY = "followup-safety-v1"
 CHECK = "followup-check-v1"
-SUITES = (SUITE, SAFETY, CHECK)
+THRESHOLDS = "followup-threshold-v1"
+SUITES = (SUITE, SAFETY, CHECK, THRESHOLDS)
 PROMPTS = {"baseline": BUSINESS_PROMPTS["baseline"], "clarified": ROOT / "clarified.txt"}
 TABLES = {
     "vehicles": Path("evals/general/vehicles.csv"),
@@ -37,6 +38,11 @@ def _choice(choice, ids):
         detail = f"Use {label} as the measure."
     elif kind == "date_field":
         detail = f"Use {label} for the time period."
+    elif kind == "threshold":
+        phrases = {"gt": "more than", "gte": "at least", "lt": "less than", "lte": "at most"}
+        focus.update(operator=choice["operator"], value=choice["value"])
+        phrase = phrases[choice["operator"]]
+        detail = f"Only include rows where {label} is {phrase} {choice['value']}."
     elif kind == "status":
         focus["value"] = choice["value"]
         detail = (
@@ -89,7 +95,7 @@ def prepare(settings: Settings, suite: str = SUITE) -> tuple[list[Trial], dict]:
     root = ROOT if suite == SUITE else ROOT.with_name(suite)
     if suite == CHECK:
         paths = {key: root / f"{key}.csv" for key in ("germination_trays", "museum_exhibitions")}
-    elif suite == SAFETY:
+    elif suite in (SAFETY, THRESHOLDS):
         paths = {key: TABLES[key] for key in ("orders", "rentals")}
     else:
         paths = TABLES
@@ -139,7 +145,7 @@ def collect(
         system=PROMPTS[prompt].read_text(encoding="utf-8").rstrip("\n"),
         rates=rates,
         extra_sources=("followup_eval.py", "intent_checks.py", "category_checks.py")
-        + (("general_score.py", "followup_score.py") if suite == CHECK else ()),
+        + (("general_score.py", "followup_score.py") if suite in (CHECK, THRESHOLDS) else ()),
     )
 
 

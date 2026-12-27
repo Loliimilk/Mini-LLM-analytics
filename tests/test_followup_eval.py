@@ -41,6 +41,19 @@ def test_scripted_choices_reproduce_the_prior_approved_inputs():
     assert table_planner.SYSTEM == live.PROMPTS["baseline"].read_text(encoding="utf-8").rstrip()
 
 
+def test_threshold_suite_cannot_send_an_unresolved_limit(tmp_path, monkeypatch):
+    root = live.ROOT.with_name(live.THRESHOLDS)
+    case = json.loads((root / "cases.jsonl").read_text(encoding="utf-8").splitlines()[0])
+    case["choices"].pop()
+    monkeypatch.setattr(live, "ROOT", tmp_path / live.SUITE)
+    monkeypatch.setattr(live, "collect_trials", lambda *a, **k: pytest.fail())
+    target = tmp_path / live.THRESHOLDS
+    target.mkdir()
+    (target / "cases.jsonl").write_text(json.dumps(case), encoding="utf-8")
+    with pytest.raises(ValueError, match="still requires local clarification"):
+        live.collect(LOCAL, "baseline", suite=live.THRESHOLDS)
+
+
 def test_invalid_scripts_stop_before_the_first_request(tmp_path, monkeypatch):
     line = (live.ROOT / "cases.jsonl").read_text(encoding="utf-8").splitlines()[0]
     monkeypatch.setattr(live, "ROOT", tmp_path)

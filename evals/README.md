@@ -5,6 +5,7 @@ For the general planner, see the [business questions](business-v1/README.md),
 [incomplete clarifications](followup-safety-v1/README.md),
 [follow-ups on two new tables](followup-check-v1/README.md),
 [simulated text filter corrections](reports/text-review-2026-12-27/README.md),
+[user-defined numeric limits](followup-threshold-v1/README.md),
 [multi-table evaluation](general/README.md) and
 [local Qwen results](reports/general-2026-12-25/README.md).
 This page covers the separate fixed-schema sales planner.

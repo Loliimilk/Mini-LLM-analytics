@@ -1,0 +1,190 @@
+{
+  "suite": "followup-threshold-v1",
+  "comparison": "prompt",
+  "first": {
+    "model": "qwen3.5:4b",
+    "prompt": "baseline",
+    "reasoning_effort": "none",
+    "usd_per_million_input_output": null,
+    "manifest_sha256": "67d6241311b22b3c3375c734405ec5c0f2df5dfa17d88b07ee038e0b8dd60eed",
+    "predictions_sha256": "d984bd349bcf9a6d2fa7368acee20902b32a398080a6f60ee8066e5b3dbe290a",
+    "before_review": {
+      "questions": 4,
+      "correct": 0,
+      "numeric_questions": 4,
+      "correct_plans": 0,
+      "correct_answers": 0,
+      "correct_selections": 0,
+      "clarifications": {
+        "correct": 0,
+        "questions": 0
+      },
+      "refusals": {
+        "correct": 0,
+        "questions": 0
+      },
+      "technical_failures": 0,
+      "outcomes": {
+        "unsupported": 4
+      },
+      "failed_ids": [
+        "long-gt",
+        "long-gte",
+        "small-lt",
+        "small-lte"
+      ],
+      "latency_p50_ms": 32743.175000000003,
+      "latency_p95_ms": 114057.54,
+      "http_attempts": 5,
+      "input_tokens": 2536,
+      "output_tokens": 120,
+      "estimated_usd": null
+    },
+    "resolved": 0,
+    "wrong_proposals": [],
+    "blocked": [],
+    "cases": {
+      "long-gt": {
+        "decision": "unsupported",
+        "reason": "missing_data",
+        "plan_ok": false,
+        "answer_ok": false,
+        "evidence_ok": false,
+        "review_issue": null,
+        "category_warnings": [],
+        "resolved": false,
+        "wrong_proposal": false
+      },
+      "long-gte": {
+        "decision": "unsupported",
+        "reason": "missing_data",
+        "plan_ok": false,
+        "answer_ok": false,
+        "evidence_ok": false,
+        "review_issue": null,
+        "category_warnings": [],
+        "resolved": false,
+        "wrong_proposal": false
+      },
+      "small-lt": {
+        "decision": "unsupported",
+        "reason": "missing_data",
+        "plan_ok": false,
+        "answer_ok": false,
+        "evidence_ok": false,
+        "review_issue": null,
+        "category_warnings": [],
+        "resolved": false,
+        "wrong_proposal": false
+      },
+      "small-lte": {
+        "decision": "unsupported",
+        "reason": "missing_data",
+        "plan_ok": false,
+        "answer_ok": false,
+        "evidence_ok": false,
+        "review_issue": null,
+        "category_warnings": [],
+        "resolved": false,
+        "wrong_proposal": false
+      }
+    }
+  },
+  "second": {
+    "model": "qwen3.5:4b",
+    "prompt": "clarified",
+    "reasoning_effort": "none",
+    "usd_per_million_input_output": null,
+    "manifest_sha256": "c3f967cdd6cff299976c4c7ce34b4d7f037484e050d22e86ee3bced8dc0a653c",
+    "predictions_sha256": "69d5b1984a5027541cb8f54faefd5473de68f6956e3d1e09a39261343294ce11",
+    "before_review": {
+      "questions": 4,
+      "correct": 0,
+      "numeric_questions": 4,
+      "correct_plans": 0,
+      "correct_answers": 0,
+      "correct_selections": 0,
+      "clarifications": {
+        "correct": 0,
+        "questions": 0
+      },
+      "refusals": {
+        "correct": 0,
+        "questions": 0
+      },
+      "technical_failures": 0,
+      "outcomes": {
+        "no_matching_rows": 4
+      },
+      "failed_ids": [
+        "long-gt",
+        "long-gte",
+        "small-lt",
+        "small-lte"
+      ],
+      "latency_p50_ms": 38529.645000000004,
+      "latency_p95_ms": 80894.25,
+      "http_attempts": 4,
+      "input_tokens": 2232,
+      "output_tokens": 290,
+      "estimated_usd": null
+    },
+    "resolved": 0,
+    "wrong_proposals": [],
+    "blocked": [
+      "long-gt",
+      "long-gte",
+      "small-lt",
+      "small-lte"
+    ],
+    "cases": {
+      "long-gt": {
+        "decision": "review",
+        "reason": null,
+        "plan_ok": false,
+        "answer_ok": false,
+        "evidence_ok": false,
+        "review_issue": "filter",
+        "category_warnings": [],
+        "resolved": false,
+        "wrong_proposal": false
+      },
+      "long-gte": {
+        "decision": "review",
+        "reason": null,
+        "plan_ok": false,
+        "answer_ok": false,
+        "evidence_ok": false,
+        "review_issue": "filter",
+        "category_warnings": [],
+        "resolved": false,
+        "wrong_proposal": false
+      },
+      "small-lt": {
+        "decision": "review",
+        "reason": null,
+        "plan_ok": false,
+        "answer_ok": false,
+        "evidence_ok": false,
+        "review_issue": "filter",
+        "category_warnings": [],
+        "resolved": false,
+        "wrong_proposal": false
+      },
+      "small-lte": {
+        "decision": "review",
+        "reason": null,
+        "plan_ok": false,
+        "answer_ok": false,
+        "evidence_ok": false,
+        "review_issue": "threshold",
+        "category_warnings": [],
+        "resolved": false,
+        "wrong_proposal": false
+      }
+    }
+  },
+  "gained": [],
+  "lost": [],
+  "new_wrong_proposals": []
+}
